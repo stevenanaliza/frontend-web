@@ -23,6 +23,7 @@ import {
   tokens,
 } from "./fixtures";
 import { puedeEntrar, rutaInicial } from "../src/permisos";
+import { estadoImagen } from "../src/evidencias";
 
 describe("Contratos administrativos y archivos privados", () => {
   it("valida agrupaciones oficiales por sucursal y solicitante", () => {
@@ -86,6 +87,39 @@ describe("Contratos administrativos y archivos privados", () => {
       "Bearer acceso-prueba",
     );
     expect(opciones.cache).toBe("no-store");
+  });
+  it("conserva la evidencia histórica y distingue retención de archivo ausente", () => {
+    const vencida = parsear(evidenciaSchema, {
+      ...evidencia,
+      archivo_disponible: false,
+      imagen_expira_en: "2026-11-01T00:00:00-06:00",
+      imagen_eliminada_en: null,
+    });
+    // No se deduce el motivo de ausencia a partir del reloj del cliente.
+    expect(estadoImagen(vencida)).toBe("Imagen no disponible");
+    expect(
+      estadoImagen({ ...vencida, imagen_eliminada_en: "2026-11-01T06:01:00Z" }),
+    ).toBe("Imagen eliminada por retención");
+    expect(estadoImagen({ ...vencida, archivo_disponible: true })).toBe(
+      "Imagen disponible",
+    );
+  });
+  it("acepta fechas de retención opcionales y no conserva contenido Base64 en el DTO", () => {
+    const nueva = parsear(evidenciaSchema, {
+      ...evidencia,
+      imagen_expira_en: "2026-12-01T00:00:00-06:00",
+      imagen_eliminada_en: null,
+      contenido_base64: "no-debe-llegar-al-listado",
+    });
+    expect(nueva.imagen_expira_en).toBe("2026-12-01T00:00:00-06:00");
+    expect(nueva).not.toHaveProperty("contenido_base64");
+    expect(
+      parsear(evidenciaSchema, evidencia).imagen_expira_en,
+    ).toBeUndefined();
+    for (const imagen_expira_en of [true, "2026-99-99", 123])
+      expect(
+        evidenciaSchema.safeParse({ ...evidencia, imagen_expira_en }).success,
+      ).toBe(false);
   });
   it("los permisos de catálogos operativos no conceden acceso al panel administrativo", () => {
     expect(

@@ -79,7 +79,8 @@ export function crearCliente(
       throw Error("Ruta de API no permitida");
     const headers = new Headers(init.headers);
     headers.set("Accept", binario ? "*/*" : "application/json");
-    if (init.body) headers.set("Content-Type", "application/json");
+    if (init.body instanceof FormData) headers.delete("Content-Type");
+    else if (init.body) headers.set("Content-Type", "application/json");
     if (autorizado && tokens)
       headers.set("Authorization", `Bearer ${tokens.token_acceso}`);
     let respuesta: Response;

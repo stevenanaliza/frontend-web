@@ -18,7 +18,14 @@ El código del backend sigue siendo la fuente técnica definitiva. Este archivo
 es la referencia de integración para el frontend y solo presenta como
 **disponibles** las funciones que ya están implementadas.
 
-Última actualización: **2026-10-30**.
+Última actualización: **2026-10-31**.
+
+Actualización **0.46.0**: fotografías de evidencias guardadas como Base64 en
+PostgreSQL. El transporte HTTP conserva multipart y descarga binaria privada.
+Retención automática por meses naturales: conserva mes actual y anterior;
+noviembre elimina septiembre y anteriores. Añade `imagen_expira_en` y
+`imagen_eliminada_en`; imagen vencida responde410. Migraciones aplicadas local
+y en línea. Ver sección 0.46.0 para importación anterior y publicación pendiente.
 
 Actualización **0.45.0**: seguimiento administrativo durante toda la jornada
 vigente, incluso sin solicitudes o durante almuerzo. Nuevo GET
@@ -366,7 +373,7 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `POST` | `/api/v1/solicitudes/{solicitud_id}/transiciones/` | Ambos | Motorista asignado + `solicitud.actualizar_estado`, o `solicitud.cancelar` para cancelar | `200` |
 | `GET` | `/api/v1/solicitudes/{solicitud_id}/evidencias/` | Ambos | Bearer + visibilidad de solicitud + `evidencia.ver` | `200` |
 | `POST` | `/api/v1/solicitudes/{solicitud_id}/evidencias/` | Ambos | Motorista asignado + `evidencia.crear` | `201` |
-| `GET` | `/api/v1/solicitudes/{solicitud_id}/evidencias/{evidencia_id}/archivo/` | Ambos | Bearer + visibilidad de solicitud + `evidencia.ver` | `200` |
+| `GET` | `/api/v1/solicitudes/{solicitud_id}/evidencias/{evidencia_id}/archivo/` | Ambos | Bearer + visibilidad de solicitud + `evidencia.ver` | `200`; `410` si venció la imagen |
 | `GET` | `/api/v1/vehiculos/` | Ambos | Bearer + `vehiculo.ver` | `200` |
 | `POST` | `/api/v1/vehiculos/` | Ambos | Bearer + `vehiculo.administrar` | `201` |
 | `GET` | `/api/v1/vehiculos/{vehiculo_id}/` | Ambos | Bearer + `vehiculo.ver` en alcance | `200` |
@@ -397,7 +404,7 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `POST` | `/api/v1/incidencias/{incidencia_id}/revision/` | Ambos | Bearer + `incidencia.revisar` en alcance | `200` |
 | `GET` | `/api/v1/incidencias/{incidencia_id}/evidencias/` | Ambos | Visibilidad de incidencia | `200` |
 | `POST` | `/api/v1/incidencias/{incidencia_id}/evidencias/` | Ambos | Motorista propietario + `evidencia.crear` | `201` |
-| `GET` | `/api/v1/incidencias/{incidencia_id}/evidencias/{evidencia_id}/archivo/` | Ambos | Visibilidad de incidencia | `200` |
+| `GET` | `/api/v1/incidencias/{incidencia_id}/evidencias/{evidencia_id}/archivo/` | Ambos | Visibilidad de incidencia | `200`; `410` si venció la imagen |
 
 ## 6. Respuestas de error
 
@@ -7479,3 +7486,128 @@ servicios tenía ubicación ACTUALIZADA. No quedan migraciones pendientes en
 ese destino; sin login ni tokens creados. Esta comprobación usa el código local
 contra la base externa: **publicar la versión en Render** para disponer del
 endpoint nuevo allí. No se modificó frontend ni se hizo commit/push.
+
+## 0.46.0 — Fotografías en Base64 y retención mensual (2026-10-31)
+
+Por decisión expresa del usuario, **las fotografías nuevas se guardan como
+texto Base64 dentro de PostgreSQL**, tanto en Corporate como en Network. Cubre
+evidencias de recolección, entrega e incidencias. El backend deja de escribir
+archivos nuevos en disco; la base contiene el contenido y sus metadatos.
+
+### Transporte HTTP y permisos
+
+El frontend conserva los endpoints existentes y **no necesita convertir las
+fotos a Base64**. Envía `archivo` mediante multipart/form-data como hasta ahora;
+el backend valida la imagen y la codifica. Se conservan formatos JPEG/PNG/WebP,
+límite de10MB configurado, comprobación real de formato/píxeles, coordenadas,
+temperatura de recolección, permisos y transiciones automáticas de cada etapa.
+
+Las descargas siguen siendo archivos binarios, nunca un JSON con la imagen:
+
+```http
+GET /api/v1/solicitudes/{solicitud_id}/evidencias/{evidencia_id}/archivo/
+GET /api/v1/incidencias/{incidencia_id}/evidencias/{evidencia_id}/archivo/
+Authorization: Bearer {access_token}
+```
+
+Devuelven200 con el tipo de imagen y `Cache-Control: private, no-store`.
+Autenticación y alcance se verifican antes de entregar la foto o informar
+su vencimiento. No son URLs públicas ni se añade un endpoint de borrado desde
+el teléfono. Sin autorización se mantienen401/403/404 según el caso.
+
+Ni los listados ni los detalles incluyen `contenido_base64`. El manager difiere
+esa columna para no cargar megabytes por cada evidencia; solo la descarga y
+el mantenimiento la leen. Base64 es codificación, no cifrado, y ocupa más que
+los bytes originales; no enviarlo a logs ni incluirlo en resúmenes/paginación.
+
+### Meses conservados y limpieza automática
+
+Se conserva **el mes actual y el anterior**, según la zona horaria operativa
+configurada del servidor. No se usa la hora del teléfono ni una ventana móvil
+de60días. Las nuevas fotos tienen fecha de registro determinada por el backend.
+
+| Mes operativo | Se conservan | Se elimina el contenido de imágenes de |
+| --- | --- | --- |
+| Noviembre2026 | Octubre y noviembre | Septiembre2026 y anteriores |
+| Diciembre2026 | Noviembre y diciembre | Octubre2026 y anteriores |
+| Enero2027 | Diciembre y enero | Noviembre2026 y anteriores |
+
+El temporizador del proceso servidor revisa el cambio de mes sin depender de
+que el motorista tenga el teléfono encendido o de que lleguen peticiones.
+También recupera al arrancar y después de inactividad. Procesa imágenes
+vencidas de todos los meses pendientes, en lotes, con reintentos. No requiere
+Firebase ni un servicio de almacenamiento externo. Si el proceso está apagado
+o el alojamiento lo suspende, recupera al reactivarse; ningún código puede
+ejecutarse mientras su proceso está detenido. Aun si la purga se retrasa, el
+backend ya impide descargar una imagen vencida según su propio reloj.
+
+Se elimina solo el contenido Base64 y, cuando corresponda, el original de
+archivo anterior. **Se conservan las filas y metadatos de evidencia**, sus
+fechas, tipo, coordenadas, tamaño original, temperatura, solicitud/incidencia,
+motorista y auditoría. No se borran solicitudes, eventos, GPS ni recorridos.
+La retención no invalida las transiciones operativas ya realizadas con esa foto.
+
+### Campos nuevos en evidencias de solicitud e incidencia
+
+Se mantienen todos los campos previos y `archivo_disponible`. Se añaden:
+
+```json
+{
+  "archivo_disponible": true,
+  "imagen_expira_en": "2026-12-01T00:00:00-06:00",
+  "imagen_eliminada_en": null
+}
+```
+
+Ejemplo para una foto registrada en octubre: deja de estar disponible el
+1/diciembre a medianoche operativa. `imagen_eliminada_en` refleja cuándo se
+vació efectivamente el contenido; puede seguir null si la tarea aún no pasó.
+`archivo_disponible` ya es false desde el vencimiento, independientemente de
+esa tarea. Si no está vencida pero falta su original anterior a la migración,
+también esfalse; no inventar una foto ni confundir ausencia con retención.
+
+Una descarga vencida devuelve **410 Gone**:
+
+```json
+{
+  "detail": "La fotografía fue eliminada por la retención mensual. El registro de evidencia se conserva."
+}
+```
+
+Mostrar «Imagen eliminada por retención» y conservar visible la evidencia
+histórica con sus datos. No tratar410 como error de conexión, cierre de sesión
+ni motivo para reintentar indefinidamente. El servidor decide disponibilidad;
+el teléfono no puede prolongarla cambiando fecha. Para ausencia de un original
+no vencido se conserva404 en descarga; mostrar imagen no disponible.
+
+### Imágenes anteriores, migraciones y publicación
+
+`evidencias.0003_imagenes_base64_retencion` e
+`incidencias.0002_imagenes_base64_retencion` añaden texto privado y fechas
+nullable, índices y restricciones. Las imágenes anteriores no se inventan:
+el mantenimiento importa los originales disponibles, valida formato/tamaño,
+verifica bytes persistidos y solo después retira sus copias de disco.
+Conserva lectura de originales anteriores durante esa transición.
+
+Migraciones ya aplicadas en las bases locales Corporate/Network y Corporate
+externo verificado; cero pendientes, metadatos anteriores conservados.
+Corporate local:13fotos copiadas/verificadas. Externo:13de19 en Base64; los
+13originales locales se retiraron después de comprobar ambas bases. Seis
+originales externos no estaban localmente y los intentos de recuperación por
+API respondieron404; quedan pendientes de sus originales/respaldo. No afirmar
+que esas seis imágenes ya fueron importadas ni concluir pérdida física sin
+revisar el almacenamiento remoto. Sus registros se conservaron.
+
+La automatización forma parte de WSGI/ASGI y gunicorn.conf.py. Su bandera
+HABILITAR_MANTENIMIENTO_IMAGENES es true por defecto. Comando administrativo
+`mantener_imagenes` permite simular/verificar importación y retención con modo
+esperado; detalles de despliegue en VITAGO_EJECUCION_LOCAL.md. No lo ejecuta el
+frontend. No se agregaron dependencias, cambios de conexión ni servicios de pago.
+
+**Publicar0.46 en Render** para activar las nuevas cargas, descarga desde BD y
+temporizador allí; aplicar columnas por sí solo no cambia el código publicado.
+El frontend únicamente adapta las dos fechas y el tratamiento de410. Pruebas:
+926casos,899aprobados/27PGomitidos, semilla4605, Google real bloqueado. Lista y
+descarga200 verificadas con código actual/producción y BD externa READ ONLY;
+CORS correcto, sin Base64 en JSON y bytes descargados idénticos a PostgreSQL.
+Las sesiones temporales usadas para intentar rescate quedaron todas revocadas.

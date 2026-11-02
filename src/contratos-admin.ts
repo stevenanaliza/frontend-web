@@ -192,6 +192,13 @@ export const evidenciaSchema = z.object({
   capturada_en: z.string(),
   notas: z.string().nullable(),
   archivo_disponible: z.boolean(),
+  // Opcionales mientras el backend 0.46 termina de publicarse en Render.
+  imagen_expira_en: z.string().datetime({ offset: true }).nullable().optional(),
+  imagen_eliminada_en: z
+    .string()
+    .datetime({ offset: true })
+    .nullable()
+    .optional(),
   temperatura_contenedor_c: decimal,
   fuente_temperatura: z.string().nullable(),
 });

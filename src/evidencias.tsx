@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Image, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { evidenciaSchema, type Evidencia } from "./contratos-admin";
+import { horaInicioAlmuerzo as fechaHoraServidor } from "./almuerzos";
 import {
   Cabecera,
   Campo,
@@ -24,18 +25,33 @@ const tipos: Record<string, string> = {
   FOTO_ENTREGA: "Foto de entrega",
   FOTO_INCIDENCIA: "Foto de incidencia",
 };
+export function estadoImagen(
+  evidencia: Pick<
+    Evidencia,
+    "archivo_disponible" | "imagen_expira_en" | "imagen_eliminada_en"
+  >,
+) {
+  if (evidencia.archivo_disponible) return "Imagen disponible";
+  return evidencia.imagen_eliminada_en
+    ? "Imagen eliminada por retención"
+    : "Imagen no disponible";
+}
 function ImagenEvidencia({
   solicitudId,
   evidencia,
   cerrar,
+  noDisponible,
 }: {
   solicitudId: string;
   evidencia: Evidencia;
   cerrar: () => void;
+  noDisponible: (status: 404 | 410) => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [version, setVersion] = useState(0);
+  const confirmarEstado = useRef(noDisponible);
+  confirmarEstado.current = noDisponible;
   useEffect(() => {
     let activa = true;
     let objectUrl: string | undefined;
@@ -53,7 +69,11 @@ function ImagenEvidencia({
         setUrl(objectUrl);
       })
       .catch((e) => {
-        if (activa) setError(e);
+        if (activa) {
+          setError(e);
+          if (e instanceof ApiError && (e.status === 404 || e.status === 410))
+            confirmarEstado.current(e.status);
+        }
       });
     return () => {
       activa = false;
@@ -70,7 +90,17 @@ function ImagenEvidencia({
           Cerrar imagen
         </button>
       </div>
-      {error ? (
+      {error instanceof ApiError && [404, 410].includes(error.status) ? (
+        <div className="estado" role="status">
+          <Image size={26} aria-hidden="true" />
+          <p>
+            {error.status === 410
+              ? "Imagen eliminada por retención"
+              : "Imagen no disponible"}
+          </p>
+          <p>El registro de evidencia y sus datos se conservan.</p>
+        </div>
+      ) : error ? (
         <ErrorVista error={error} reintentar={() => setVersion((v) => v + 1)} />
       ) : url ? (
         <img
@@ -91,7 +121,19 @@ export function EvidenciasSolicitud({ solicitudId }: { solicitudId: string }) {
     "evidencias",
   );
   const [seleccion, setSeleccion] = useState<Evidencia | null>(null);
-  useEffect(() => setSeleccion(null), [solicitudId]);
+  const [estadosConfirmados, setEstadosConfirmados] = useState<
+    Record<string, 404 | 410>
+  >({});
+  useEffect(
+    () => setSeleccion(null),
+    [solicitudId, evidencias.pagina, evidencias.tamano],
+  );
+  const seleccionActual =
+    evidencias.cargando || evidencias.error
+      ? undefined
+      : evidencias.datos?.resultados.find(
+          (e) => e.id === seleccion?.id && e.archivo_disponible,
+        );
   return (
     <Panel titulo="Evidencias de la solicitud" className="separacion-panel">
       <TablaRemota
@@ -135,7 +177,7 @@ export function EvidenciasSolicitud({ solicitudId }: { solicitudId: string }) {
                       </small>
                     </td>
                     <td>
-                      {e.archivo_disponible ? (
+                      {e.archivo_disponible && !estadosConfirmados[e.id] ? (
                         <button
                           className="boton secundario"
                           onClick={() => setSeleccion(e)}
@@ -144,7 +186,27 @@ export function EvidenciasSolicitud({ solicitudId }: { solicitudId: string }) {
                           Ver imagen
                         </button>
                       ) : (
-                        <span>Archivo no disponible</span>
+                        <span>
+                          {estadosConfirmados[e.id] === 410
+                            ? "Imagen eliminada por retención"
+                            : estadosConfirmados[e.id] === 404
+                              ? "Imagen no disponible"
+                              : estadoImagen(e)}
+                        </span>
+                      )}
+                      {e.imagen_expira_en && (
+                        <small>
+                          {e.archivo_disponible && !estadosConfirmados[e.id]
+                            ? "Disponible hasta"
+                            : "Fecha de vencimiento:"}{" "}
+                          {fechaHoraServidor(e.imagen_expira_en)}
+                        </small>
+                      )}
+                      {e.imagen_eliminada_en && (
+                        <small>
+                          Eliminada el{" "}
+                          {fechaHoraServidor(e.imagen_eliminada_en)}
+                        </small>
                       )}
                       <small>{numero(e.tamano_bytes / 1024, 1)} KB</small>
                     </td>
@@ -155,12 +217,18 @@ export function EvidenciasSolicitud({ solicitudId }: { solicitudId: string }) {
           </div>
         )}
       </TablaRemota>
-      {seleccion && (
+      {seleccionActual && (
         <ImagenEvidencia
-          key={seleccion.id}
+          key={seleccionActual.id}
           solicitudId={solicitudId}
-          evidencia={seleccion}
+          evidencia={seleccionActual}
           cerrar={() => setSeleccion(null)}
+          noDisponible={(status) =>
+            setEstadosConfirmados((estados) => ({
+              ...estados,
+              [seleccionActual.id]: status,
+            }))
+          }
         />
       )}
     </Panel>

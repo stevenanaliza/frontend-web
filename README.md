@@ -2,7 +2,7 @@
 
 Repositorio `frontend-web`: panel en React, TypeScript y Vite que consume directamente el backend Django mediante JWT. La publicación contiene archivos estáticos; no requiere un servidor Node de sesiones ni cookies de autenticación del panel. Node y npm se utilizan para desarrollar, compilar y ejecutar las pruebas.
 
-El contrato oficial es [VITAGO_API_FRONTEND.md](./VITAGO_API_FRONTEND.md), actualizado a 0.45.0. El proyecto Flutter y el backend Django permanecen sin modificaciones.
+El contrato oficial es [VITAGO_API_FRONTEND.md](./VITAGO_API_FRONTEND.md), actualizado a 0.46.0. El proyecto Flutter y el backend Django permanecen sin modificaciones.
 
 ## Iniciar el proyecto
 
@@ -98,6 +98,16 @@ La sesión se conserva en la pestaña. No se ofrece una sesión compartida autom
 El cierre actual utiliza `cerrar-sesion/` y elimina las credenciales tras el 204. Si no hay conexión, la pantalla permite salir localmente, sin afirmar que Django haya revocado la sesión. El cierre de todas las sesiones y el cambio autorizado de contraseña propia también eliminan las credenciales locales.
 
 El contrato ofrece restablecimiento administrativo de contraseña, que revoca las sesiones. No ofrece recuperación pública por correo ni cambio personal con contraseña anterior; no se inventan esos endpoints. Ver [contratos comprobados](./CONTRATOS_WEB_VERIFICADOS.md).
+
+## Evidencias y retención mensual · 0.46.0
+
+La evidencia histórica conserva sus datos aunque su fotografía deje de estar disponible. Se muestran `imagen_expira_en` e `imagen_eliminada_en`, si se reciben, respetando el desplazamiento UTC del servidor. La disponibilidad la determina `archivo_disponible`; la web no calcula los meses conservados ni decide un vencimiento con el reloj del equipo.
+
+Una descarga 410 muestra **Imagen eliminada por retención**, conserva la evidencia y la sesión y actualiza el estado de la fila, sin ofrecer reintentos de esa imagen. Un 404 muestra **Imagen no disponible**. Si el listado indica ausencia pero no informa eliminación, se mantiene ese estado neutral: no se atribuye automáticamente a retención, porque también puede faltar un original anterior. Una fecha de eliminación informada permite identificar la retención en el listado.
+
+Las descargas siguen siendo binarias, privadas y con Bearer, con JPEG/PNG/WebP admitidos y sin caché. Los object URLs se liberan al cerrar, cambiar de página o salir. El cliente admite archivos como `FormData`, deja que el navegador genere el encabezado multipart y no los transforma a Base64; la codificación y almacenamiento en PostgreSQL corresponden al backend. Este panel continúa con la consulta administrativa de evidencias, sin agregar cargas operativas del motorista ni tareas de importación o borrado.
+
+Los campos nuevos se mantienen opcionales durante la actualización externa, sin inventar fechas. El contrato indica migraciones 0.46 aplicadas, publicación en Render pendiente y seis originales externos todavía pendientes de recuperación/verificación. Este proyecto no ejecuta ese mantenimiento ni verifica imágenes reales. Los cambios de la web permanecen locales y se prueban con una API simulada.
 
 ## Monitorear · Google Maps
 

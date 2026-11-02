@@ -93,3 +93,15 @@ La UI permite elegir `empresa_id` solo al rol `OPERADOR_RED` de Network, identif
 - La ficha amplía perfil/carga con `repartidor.ver` y solicitudes con `solicitud.ver`, solo al seleccionar; comprueba identidad, empresa y asignación devueltas. La lectura de GPS no depende de esos permisos adicionales.
 
 Sin migraciones ni cambios del móvil. El contrato indica que el código 0.45.0 aún debe publicarse en Render y que la captura continua de jornada corresponde a la integración móvil. La clave de Maps JavaScript API, Map ID, SDK React y restricciones existentes se conservan. Se consultaron las guías actuales de React/Advanced Markers y compliance-review de Google; no se copiaron fragmentos de sus ejemplos ni se añade una API de rutas.
+
+## Evidencias y retención · 0.46.0 · 2026-11-02
+
+Se sincroniza el contrato con el adjunto del 31 de octubre. Frente al documento local encontrado, el adjunto solo retira una nota de estado de integración añadida al encabezado; no cambia endpoints, JSON ni permisos. El estado del trabajo del frontend se registra aquí y en REVISION_FRONTEND.md, separado del contrato oficial.
+
+- `imagen_expira_en` e `imagen_eliminada_en`: ISO 8601 nullable, opcionales para despliegues anteriores; representación conservando el offset recibido. No se calcula la retención con Date.now ni se supone una ventana de 60 días.
+- `archivo_disponible`: decisión del backend. La ausencia sin eliminación informada se presenta como imagen no disponible; la eliminación informada o HTTP 410 confirman la retención. La hora del cliente no identifica el motivo de ausencia.
+- GET privado de archivo: binario con Bearer; 404 y 410 se distinguen y conservan los metadatos. Se confirma el estado en la fila, no se renueva ni borra la sesión por 410 y no se repite la descarga automáticamente.
+- El cliente acepta FormData sin fijar Content-Type JSON o un boundary manual. El navegador serializa multipart; el backend codifica la foto. No se crea una interfaz nueva de carga operativa ni se escribe contenido Base64 en logs o modelos de listado.
+- Object URLs efímeros: liberación al cerrar, cambiar página, cambiar solicitud o desmontar la vista. La selección solo se muestra si pertenece a los resultados actuales y el servidor indica disponibilidad.
+
+El adjunto deja pendientes publicación de 0.46 en Render y verificación/recuperación de seis originales externos; no se afirman recuperados. No se ejecutan migraciones, importaciones, purgas ni comprobaciones contra la API/base real desde la web.

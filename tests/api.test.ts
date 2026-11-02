@@ -20,6 +20,59 @@ const memoria = () => {
   };
 };
 describe("Cliente de API y sesión", () => {
+  it("envía la fotografía como FormData con Bearer y deja el boundary al navegador", async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(tokens))
+      .mockResolvedValueOnce(json({ id: "evidencia" }, 201));
+    const cliente = crearCliente(origen, memoria(), fetcher);
+    await cliente.iniciar("admin@example.test", "prueba");
+    const datos = new FormData();
+    datos.append(
+      "archivo",
+      new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }),
+      "evidencia.png",
+    );
+    datos.append("tipo", "FOTO_RECOLECCION");
+    await cliente.solicitar("/api/v1/solicitudes/id/evidencias/", {
+      method: "POST",
+      body: datos,
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    const init = fetcher.mock.calls[1][1]!;
+    expect(init.body).toBe(datos);
+    expect(new Headers(init.headers).has("Content-Type")).toBe(false);
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer acceso-prueba",
+    );
+    expect(datos.get("archivo")).toBeInstanceOf(Blob);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("HTTP 410 de imagen no renueva, repite ni elimina la sesión JWT", async () => {
+    const storage = memoria();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(tokens))
+      .mockResolvedValueOnce(
+        json(
+          {
+            detail:
+              "La fotografía fue eliminada por la retención mensual. El registro de evidencia se conserva.",
+          },
+          410,
+        ),
+      );
+    const cliente = crearCliente(origen, storage, fetcher);
+    await cliente.iniciar("admin@example.test", "prueba");
+    await expect(
+      cliente.archivo("/api/v1/solicitudes/id/evidencias/foto/archivo/"),
+    ).rejects.toMatchObject({ status: 410 });
+    expect(cliente.tieneSesion()).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(
+      JSON.parse(storage.getItem(`vitago:corporate:${origen}:sesion`)!),
+    ).toEqual(tokens);
+  });
   it("consulta directamente Django con Bearer, sin cookies, y recupera el JWT al recargar", async () => {
     const storage = memoria();
     const fetcher = vi
