@@ -5,26 +5,39 @@ import { useAuth } from "./auth";
 import { ErrorCampo, ErrorVista, Panel, idErrorCampo } from "./componentes";
 import { puedeDescargarReportes, puedeElegirEmpresa } from "./permisos";
 import { useEsperaReintento } from "./useEsperaReintento";
-import type { FormatoReporte } from "./archivos-reporte";
+import type { FormatoReporte, TipoReporte } from "./archivos-reporte";
 import "./reportes.css";
 
-export function ReportesDescargables() {
-  const { perfil } = useAuth();
+type FormularioReporteProps = {
+  tipo: TipoReporte;
+  empresaId?: string;
+  alcance: string;
+};
+
+function FormularioReporte({
+  tipo,
+  empresaId,
+  alcance,
+}: FormularioReporteProps) {
+  const esResumen = tipo === "motoristas";
+  const prefijo = esResumen ? "resumen-motoristas" : "servicios-diarios";
   const [formato, setFormato] = useState<FormatoReporte>("xlsx");
-  const [desde, setDesde] = useState("");
+  const [periodo, setPeriodo] = useState<"MENSUAL" | "QUINCENAL">("MENSUAL");
   const [error, setError] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
   const [nombre, setNombre] = useState("");
   const control = useRef<AbortController | null>(null);
-  const resumen = useRef<HTMLDivElement>(null);
+  const resumenError = useRef<HTMLDivElement>(null);
   const urlArchivo = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const espera = useEsperaReintento(error);
+
   function liberar() {
     clearTimeout(timer.current);
     if (urlArchivo.current) URL.revokeObjectURL(urlArchivo.current);
     urlArchivo.current = null;
   }
+
   useEffect(
     () => () => {
       control.current?.abort();
@@ -32,24 +45,22 @@ export function ReportesDescargables() {
     },
     [],
   );
-  if (!perfil || !puedeDescargarReportes(perfil)) return null;
+
   async function descargar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (control.current || espera || !perfil || !puedeDescargarReportes(perfil))
-      return;
+    if (control.current || espera) return;
     const form = new FormData(event.currentTarget);
     const filtros: Record<string, string> = {};
-    for (const campo of [
-      "fecha_desde",
-      "fecha_hasta",
-      "repartidor_id",
-      "activo",
-    ]) {
+    const campos = esResumen
+      ? ["periodo", "mes", "quincena", "repartidor_id", "activo"]
+      : ["fecha", "repartidor_id", "activo"];
+    for (const campo of campos) {
       const valor = String(form.get(campo) ?? "").trim();
       if (valor) filtros[campo] = valor;
     }
-    if (!puedeElegirEmpresa(perfil) && perfil.empresa)
-      filtros.empresa_id = perfil.empresa.id;
+    if (esResumen && filtros.periodo === "MENSUAL") delete filtros.quincena;
+    if (empresaId) filtros.empresa_id = empresaId;
+
     const controller = new AbortController();
     control.current = controller;
     setOcupado(true);
@@ -57,7 +68,12 @@ export function ReportesDescargables() {
     setNombre("");
     liberar();
     try {
-      const archivo = await api.reporte(formato, filtros, controller.signal);
+      const archivo = await api.reporte(
+        tipo,
+        formato,
+        filtros,
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(archivo.blob);
       urlArchivo.current = url;
@@ -75,7 +91,7 @@ export function ReportesDescargables() {
     } catch (fallo) {
       if (!controller.signal.aborted) {
         setError(fallo);
-        requestAnimationFrame(() => resumen.current?.focus());
+        requestAnimationFrame(() => resumenError.current?.focus());
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -84,42 +100,64 @@ export function ReportesDescargables() {
       }
     }
   }
+
+  const camposIds = {
+    formato: `${prefijo}-formato`,
+    periodo: `${prefijo}-periodo`,
+    mes: `${prefijo}-mes`,
+    quincena: `${prefijo}-quincena`,
+    fecha: `${prefijo}-fecha`,
+    activo: `${prefijo}-activo`,
+    repartidor_id: `${prefijo}-repartidor`,
+    empresa_id: `${prefijo}-alcance`,
+  };
+
   return (
-    <Panel
-      titulo="Descargar reportes de motoristas"
-      className="reportes-descarga"
-    >
-      <p className="ayuda-form">
-        Jornadas, servicios, temperaturas y desvíos en un archivo. Sin fechas se
-        usa el día del servidor; una sola fecha consulta ese día. Máximo 31
-        días, 200 motoristas y 5000 filas de detalle.
-      </p>
-      <form onSubmit={(e) => void descargar(e)} aria-busy={ocupado}>
+    <section className="reporte-bloque" aria-labelledby={`${prefijo}-titulo`}>
+      <header className="reporte-bloque-encabezado">
+        <div>
+          <p className="reporte-bloque-sobrelinea">
+            {esResumen ? "Flota y resultados" : "Operación del día"}
+          </p>
+          <h3 id={`${prefijo}-titulo`}>
+            {esResumen
+              ? "Resumen de motoristas"
+              : "Servicios diarios asignados"}
+          </h3>
+        </div>
+        <p className="ayuda-form">
+          {esResumen
+            ? "Una fila por motorista, consolidada por mes o quincena."
+            : "Un registro por segmento de asignación en la fecha elegida."}
+        </p>
+      </header>
+
+      <form onSubmit={(event) => void descargar(event)} aria-busy={ocupado}>
         {error != null && (
-          <div ref={resumen} tabIndex={-1}>
-            <ErrorVista
-              error={error}
-              camposIds={{
-                formato: "descarga-formato",
-                activo: "descarga-activo",
-                repartidor_id: "descarga-repartidor",
-              }}
-            />
+          <div ref={resumenError} tabIndex={-1}>
+            <ErrorVista error={error} camposIds={camposIds} />
           </div>
         )}
         <fieldset disabled={ocupado} className="reportes-campos">
-          <legend className="sr-only">Filtros del archivo</legend>
-          <label htmlFor="descarga-formato">
-            <span id="descarga-formato-etiqueta">Formato</span>
+          <legend className="sr-only">
+            {esResumen
+              ? "Filtros del resumen de motoristas"
+              : "Filtros del reporte de servicios diarios"}
+          </legend>
+
+          <label htmlFor={`${prefijo}-formato`}>
+            Formato
             <select
-              id="descarga-formato"
-              aria-labelledby="descarga-formato-etiqueta"
+              id={`${prefijo}-formato`}
+              name="formato"
               value={formato}
-              onChange={(e) => setFormato(e.target.value as FormatoReporte)}
+              onChange={(event) =>
+                setFormato(event.target.value as FormatoReporte)
+              }
               aria-describedby={idErrorCampo(
                 error,
                 "formato",
-                "descarga-formato-error",
+                `${prefijo}-formato-error`,
               )}
               aria-invalid={
                 Boolean(idErrorCampo(error, "formato")) || undefined
@@ -131,67 +169,113 @@ export function ReportesDescargables() {
             <ErrorCampo
               error={error}
               campo="formato"
-              id="descarga-formato-error"
+              id={`${prefijo}-formato-error`}
             />
           </label>
-          <label htmlFor="fecha_desde">
-            Desde
-            <input
-              id="fecha_desde"
-              name="fecha_desde"
-              type="date"
-              max="9999-12-30"
-              value={desde}
-              onChange={(e) => setDesde(e.target.value)}
-              aria-describedby={idErrorCampo(error, "fecha_desde")}
-              aria-invalid={
-                Boolean(idErrorCampo(error, "fecha_desde")) || undefined
-              }
-            />
-            <ErrorCampo error={error} campo="fecha_desde" />
-          </label>
-          <label htmlFor="fecha_hasta">
-            Hasta (inclusive)
-            <input
-              id="fecha_hasta"
-              name="fecha_hasta"
-              type="date"
-              max="9999-12-30"
-              min={desde || undefined}
-              aria-describedby={idErrorCampo(error, "fecha_hasta")}
-              aria-invalid={
-                Boolean(idErrorCampo(error, "fecha_hasta")) || undefined
-              }
-            />
-            <ErrorCampo error={error} campo="fecha_hasta" />
-          </label>
-          <label htmlFor="descarga-activo">
-            Perfiles del reporte
+
+          {esResumen ? (
+            <>
+              <label htmlFor={`${prefijo}-periodo`}>
+                Período
+                <select
+                  id={`${prefijo}-periodo`}
+                  name="periodo"
+                  value={periodo}
+                  onChange={(event) =>
+                    setPeriodo(event.target.value as "MENSUAL" | "QUINCENAL")
+                  }
+                  required
+                  aria-describedby={idErrorCampo(error, "periodo")}
+                  aria-invalid={
+                    Boolean(idErrorCampo(error, "periodo")) || undefined
+                  }
+                >
+                  <option value="MENSUAL">Mensual</option>
+                  <option value="QUINCENAL">Quincenal</option>
+                </select>
+                <ErrorCampo error={error} campo="periodo" />
+              </label>
+              <label htmlFor={`${prefijo}-mes`}>
+                Mes y año
+                <input
+                  id={`${prefijo}-mes`}
+                  name="mes"
+                  type="month"
+                  max="9999-11"
+                  required
+                  aria-describedby={idErrorCampo(error, "mes")}
+                  aria-invalid={
+                    Boolean(idErrorCampo(error, "mes")) || undefined
+                  }
+                />
+                <ErrorCampo error={error} campo="mes" />
+              </label>
+              {periodo === "QUINCENAL" && (
+                <label htmlFor={`${prefijo}-quincena`}>
+                  Quincena
+                  <select
+                    id={`${prefijo}-quincena`}
+                    name="quincena"
+                    defaultValue="1"
+                    required
+                    aria-describedby={idErrorCampo(error, "quincena")}
+                    aria-invalid={
+                      Boolean(idErrorCampo(error, "quincena")) || undefined
+                    }
+                  >
+                    <option value="1">Primera (días 1–15)</option>
+                    <option value="2">Segunda (día 16 al cierre)</option>
+                  </select>
+                  <ErrorCampo error={error} campo="quincena" />
+                </label>
+              )}
+            </>
+          ) : (
+            <label htmlFor={`${prefijo}-fecha`}>
+              Día de los servicios
+              <input
+                id={`${prefijo}-fecha`}
+                name="fecha"
+                type="date"
+                max="9999-12-30"
+                required
+                aria-describedby={idErrorCampo(error, "fecha")}
+                aria-invalid={
+                  Boolean(idErrorCampo(error, "fecha")) || undefined
+                }
+              />
+              <ErrorCampo error={error} campo="fecha" />
+            </label>
+          )}
+
+          <label htmlFor={`${prefijo}-activo`}>
+            Motoristas incluidos
             <select
-              id="descarga-activo"
+              id={`${prefijo}-activo`}
               name="activo"
               defaultValue=""
               aria-describedby={idErrorCampo(
                 error,
                 "activo",
-                "descarga-activo-error",
+                `${prefijo}-activo-error`,
               )}
               aria-invalid={Boolean(idErrorCampo(error, "activo")) || undefined}
             >
               <option value="">Todos, incluidos inactivos</option>
-              <option value="true">Activos</option>
-              <option value="false">Inactivos</option>
+              <option value="true">Solo activos</option>
+              <option value="false">Solo inactivos</option>
             </select>
             <ErrorCampo
               error={error}
               campo="activo"
-              id="descarga-activo-error"
+              id={`${prefijo}-activo-error`}
             />
           </label>
-          <label htmlFor="descarga-repartidor">
-            Motorista del reporte (UUID opcional)
+
+          <label htmlFor={`${prefijo}-repartidor`}>
+            Motorista específico (UUID opcional)
             <input
-              id="descarga-repartidor"
+              id={`${prefijo}-repartidor`}
               name="repartidor_id"
               placeholder="Todos los autorizados"
               pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -199,7 +283,7 @@ export function ReportesDescargables() {
               aria-describedby={idErrorCampo(
                 error,
                 "repartidor_id",
-                "descarga-repartidor-error",
+                `${prefijo}-repartidor-error`,
               )}
               aria-invalid={
                 Boolean(idErrorCampo(error, "repartidor_id")) || undefined
@@ -208,27 +292,70 @@ export function ReportesDescargables() {
             <ErrorCampo
               error={error}
               campo="repartidor_id"
-              id="descarga-repartidor-error"
+              id={`${prefijo}-repartidor-error`}
             />
           </label>
         </fieldset>
+
         <div className="reportes-acciones">
-          <button className="boton primario" disabled={ocupado || espera > 0}>
+          <button
+            type="submit"
+            className="boton primario"
+            disabled={ocupado || espera > 0}
+          >
             <Download size={17} aria-hidden="true" />
-            {ocupado ? "Preparando archivo…" : "Descargar reporte"}
+            {ocupado
+              ? "Preparando archivo…"
+              : esResumen
+                ? "Descargar resumen"
+                : "Descargar servicios"}
           </button>
-          <span className="ayuda-form">
-            {puedeElegirEmpresa(perfil)
-              ? "Flota compartida de Network, sin filtro de empresa."
-              : `Solo ${perfil.empresa?.nombre ?? "el alcance autorizado"}.`}
+          <span id={`${prefijo}-alcance`} className="ayuda-form" tabIndex={-1}>
+            {alcance}
           </span>
         </div>
-        {nombre && <p role="status">Descarga preparada: {nombre}</p>}
+        {nombre && (
+          <p className="reporte-descarga-estado" role="status">
+            Descarga preparada: {nombre}
+          </p>
+        )}
       </form>
-      <p className="ayuda-form">
-        El archivo incluye todo el resultado autorizado; la paginación de la
-        tabla no lo limita. Los kilómetros provienen de jornadas. La comparación
-        histórica con Google está pendiente.
+    </section>
+  );
+}
+
+export function ReportesDescargables() {
+  const { perfil } = useAuth();
+  if (!perfil || !puedeDescargarReportes(perfil)) return null;
+
+  const esNetwork = puedeElegirEmpresa(perfil);
+  const empresaId = esNetwork ? undefined : perfil.empresa?.id;
+  const alcance = esNetwork
+    ? "Todas las empresas autorizadas de Network."
+    : `Solo ${perfil.empresa?.nombre ?? "la empresa autorizada"}.`;
+
+  return (
+    <Panel titulo="Reportes administrativos" className="reportes-descarga">
+      <p className="reportes-introduccion">
+        Descarga información operativa en Excel o PDF. Los archivos incluyen el
+        resultado completo de tu alcance, aunque las tablas de pantalla estén
+        paginadas.
+      </p>
+      <div className="reportes-lista">
+        <FormularioReporte
+          tipo="motoristas"
+          empresaId={empresaId}
+          alcance={alcance}
+        />
+        <FormularioReporte
+          tipo="servicios"
+          empresaId={empresaId}
+          alcance={alcance}
+        />
+      </div>
+      <p className="reportes-nota ayuda-form">
+        Límite por archivo: 200 motoristas en los resúmenes y 5000 asignaciones
+        en servicios diarios. Si Excel no admite algún texto, selecciona PDF.
       </p>
     </Panel>
   );

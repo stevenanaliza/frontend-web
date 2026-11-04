@@ -1,4 +1,5 @@
 export type FormatoReporte = "xlsx" | "pdf";
+export type TipoReporte = "motoristas" | "servicios";
 export type DescargaReporte = { blob: Blob; nombre: string };
 export const tiposReporte: Record<FormatoReporte, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -8,6 +9,7 @@ export const tiposReporte: Record<FormatoReporte, string> = {
 export function nombreReporte(
   disposition: string | null,
   formato: FormatoReporte,
+  nombreBase = "vitago-motoristas",
 ) {
   let nombre = "";
   const extendido = disposition?.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
@@ -35,6 +37,6 @@ export function nombreReporte(
     nombre.length > 180 ||
     !nombre.toLowerCase().endsWith(`.${formato}`)
   )
-    return `vitago-motoristas.${formato}`;
+    return `${nombreBase}.${formato}`;
   return nombre;
 }

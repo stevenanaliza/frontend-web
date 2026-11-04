@@ -6,7 +6,13 @@ import {
   tiposReporte,
   type FormatoReporte,
   type DescargaReporte,
+  type TipoReporte,
 } from "./archivos-reporte";
+
+type ArchivoReporte = {
+  formato: FormatoReporte;
+  nombreBase: string;
+};
 
 export function crearCliente(
   origen: string,
@@ -69,7 +75,7 @@ export function crearCliente(
     ruta: string,
     init: RequestInit = {},
     autorizado = false,
-    binario: boolean | FormatoReporte = false,
+    binario: boolean | ArchivoReporte = false,
   ) {
     if (cierreTemporal && performance.now() < cierreTemporal.reintentarEn)
       throw cierreTemporal;
@@ -86,8 +92,8 @@ export function crearCliente(
     const headers = new Headers(init.headers);
     headers.set(
       "Accept",
-      typeof binario === "string"
-        ? tiposReporte[binario]
+      typeof binario === "object"
+        ? tiposReporte[binario.formato]
         : binario
           ? "*/*"
           : "application/json",
@@ -119,14 +125,15 @@ export function crearCliente(
         ?.split(";")[0]
         .trim()
         .toLowerCase();
-      if (typeof binario === "string") {
-        if (tipo !== tiposReporte[binario])
+      if (typeof binario === "object") {
+        if (tipo !== tiposReporte[binario.formato])
           throw new ContratoError(["Content-Type de reporte"]);
         return {
           blob: await respuesta.blob(),
           nombre: nombreReporte(
             respuesta.headers.get("Content-Disposition"),
-            binario,
+            binario.formato,
+            binario.nombreBase,
           ),
         } satisfies DescargaReporte;
       }
@@ -206,7 +213,7 @@ export function crearCliente(
   async function solicitar(
     ruta: string,
     init: RequestInit = {},
-    binario: boolean | FormatoReporte = false,
+    binario: boolean | ArchivoReporte = false,
   ) {
     if (!tokens) throw new ApiError(401);
     const version = versionSesion;
@@ -257,14 +264,15 @@ export function crearCliente(
       return resultado;
     },
     reporte: async (
+      tipo: TipoReporte,
       formato: FormatoReporte,
       filtros: Record<string, string>,
       signal?: AbortSignal,
     ): Promise<DescargaReporte> => {
       const resultado = await solicitar(
-        `/api/v1/reportes/motoristas/descargar/${consulta({ ...filtros, formato })}`,
+        `/api/v1/reportes/${tipo}/descargar/${consulta({ ...filtros, formato })}`,
         { signal },
-        formato,
+        { formato, nombreBase: `vitago-${tipo}` },
       );
       if (
         !resultado ||

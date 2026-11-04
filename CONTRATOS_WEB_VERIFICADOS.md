@@ -162,3 +162,13 @@ Se sincroniza el contrato 0.56. Las optimizaciones se ejecutan dentro de Django 
 El panel continúa descargando evidencias privadas en formato binario con Bearer y object URLs temporales. No convierte fotografías a Base64, no participa en los bloqueos transaccionales y no infiere mejoras de latencia a partir de las mediciones sintéticas del backend. Monitorear conserva posiciones y disponibilidad proporcionadas por la API administrativa.
 
 La captura cercana de 0.55 sigue pendiente en Flutter y no se implementa en este proyecto web. Render necesita publicar el backend 0.56 para obtener estas optimizaciones.
+
+## Resumen periódico y servicios diarios · 0.57.0 · 2026-11-04
+
+Resúmenes reemplaza el rango libre del reporte de motoristas por `periodo`, `mes` y la `quincena` condicional. El formulario exige el mes, omite `quincena` cuando el período es mensual y no envía `fecha`, `fecha_desde`, `fecha_hasta` ni paginación al endpoint `/api/v1/reportes/motoristas/descargar/`.
+
+Se incorpora una sección independiente para `/api/v1/reportes/servicios/descargar/`, con `fecha` obligatoria y filtros opcionales de motorista y estado activo. Ambos flujos mantienen Excel/PDF, validación estricta de MIME, nombre seguro desde `Content-Disposition`, errores JSON por campo, cancelación al desmontar y liberación de URLs temporales.
+
+Corporate adjunta automáticamente la empresa del perfil sin mostrar su ID ni un selector. Network global omite `empresa_id`; el alcance de sucursal no recibe los formularios. Se conservan los cinco permisos de reporte y Django continúa siendo la autoridad final. El resumen JSON diario existente no cambia.
+
+Verificación local: 99 pruebas unitarias aprobadas, compilación de producción correcta y nueve escenarios específicos de navegador aprobados. Cubren mensual/quincenal, servicios por día, bytes y nombres Excel/PDF, filtros prohibidos ausentes, 400/403, MIME inesperado, alternativa PDF, JWT, alcances Corporate/Network, cancelación y anchos de 320/820/1440 píxeles sin desbordamiento ni IDs repetidos.

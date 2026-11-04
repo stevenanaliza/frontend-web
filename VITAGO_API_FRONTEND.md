@@ -20,6 +20,12 @@ es la referencia de integración para el frontend y solo presenta como
 
 Última actualización: **2026-11-04**.
 
+Actualización **0.57.0**: el reporte de motoristas pasa a ser exclusivamente
+mensual o quincenal, con una fila por motorista y temperatura promedio.
+Los servicios se descargan aparte por día. **Cambio de contrato**: los filtros
+`fecha_desde`/`fecha_hasta` y las cinco hojas anteriores se retiran de esta
+descarga. Ver ejemplos y pasos de integración en la sección 0.57 al final.
+
 Actualización **0.56.0**: optimización del procesamiento GPS y fotografías. El
 GPS omite la búsqueda de asignaciones si no hay pendientes o motoristas elegibles.
 Las imágenes preparan Base64 antes de bloquear filas. Sin cambios HTTP/JSON ni
@@ -259,6 +265,7 @@ ni cambia conexiones; el mapa móvil y su clave SDK corresponden al frontend.
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 0.57.0 | 2026-11-04 | Resumen exclusivamente mensual/quincenal, una tabla por motorista con temperatura promedio. Servicios diarios en descarga separada Excel/PDF. Nuevos filtros y endpoint; mismos permisos y sin migraciones. |
 | 0.56.0 | 2026-11-04 | Precomprobación de pendientes/disponibilidad en los reintentos disparados por GPS, país precargado en la cola y preparación Base64 fuera de los bloqueos. Mismos contratos, cupos y asignación; medición con diez motoristas y PostgreSQL temporal. Sin migraciones. |
 | 0.55.0 | 2026-11-04 | Política GPS cercana en configuración y mi-ruta: captura/envío cada 5 s, entrada 250 m y salida 350 m; solo próxima parada en desplazamiento y jornada vigente. Requiere integración Flutter, conserva las pruebas de llegada y los historiales. Sin migración ni Google adicional. |
 | 0.54.0 | 2026-11-04 | Optimización de consultas de la API, conteo de cupos sin recorrer históricos y lecturas ligeras de seguimiento/evidencias. Pruebas de paginación, revocación y aislamiento en Corporate y Network. Sin cambios HTTP ni migraciones. |
@@ -451,6 +458,7 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `GET` | `/api/v1/notificaciones/` | Ambos | Bearer; solo las propias | `200` |
 | `GET` | `/api/v1/notificaciones/conteo-no-leidas/` | Ambos | Bearer; solo las propias | `200` |
 | `GET` | `/api/v1/reportes/motoristas/descargar/` | Ambos | Administración con permisos y alcance de reporte | `200` binario Excel/PDF |
+| `GET` | `/api/v1/reportes/servicios/descargar/` | Ambos | Administración con permisos y alcance de reporte | `200` binario Excel/PDF diario |
 | `POST` | `/api/v1/notificaciones/{notificacion_id}/marcar-leida/` | Ambos | Bearer; solo la propia | `200` |
 | `POST` | `/api/v1/jornadas/iniciar/` | Ambos | Motorista propio + `jornada.iniciar` | `201` |
 | `GET` | `/api/v1/jornadas/activa/` | Ambos | Motorista propio + `jornada.ver` | `200` |
@@ -7745,86 +7753,10 @@ llamadas facturables a Google ni cambios de datos en las bases operativas.
 
 ### Descarga administrativa en Excel o PDF
 
-```http
-GET /api/v1/reportes/motoristas/descargar/?formato=xlsx&fecha_desde=2026-11-01&fecha_hasta=2026-11-03
-Authorization: Bearer <token_acceso>
-```
-
-Cambiar `formato=pdf` para PDF. Se aplica a Corporate y Network. Requiere los
-permisos existentes `reporte.ver`, `repartidor.ver`, `solicitud.ver`,
-`jornada.ver` y `evidencia.ver`, todos con alcance global o empresa suficiente
-para el historial del motorista. Un alcance de sucursal no habilita esa
-exportación. El administrador global puede consultar todos; un administrador
-de empresa queda limitado a su empresa. En Network, la flota compartida solo
-puede consultarse con alcance global en todos esos permisos; un cliente no
-recibe información de otros clientes.
-
-| Filtro | Contrato |
-| --- | --- |
-| `formato` | `xlsx` por defecto, o `pdf`. |
-| `fecha_desde` | Opcional, `AAAA-MM-DD`. |
-| `fecha_hasta` | Opcional, inclusive; no anterior a `fecha_desde`. |
-| `empresa_id` | UUID opcional, sujeto a permisos; no usar para la flota compartida Network. |
-| `repartidor_id` | UUID opcional para un motorista autorizado. |
-| `activo` | Booleano opcional; al omitirlo incluye también perfiles inactivos con historial. |
-
-Sin fechas se usa el día actual del servidor. Si solo se proporciona una fecha,
-se consulta ese mismo día. Cada empresa aplica su zona horaria operativa; Network
-usa la zona del servidor. El archivo identifica esas zonas y la hora de generación.
-Los filtros no modifican las fechas operativas ni aceptan la hora del teléfono
-como hora oficial. Límite: 31 días, 200 motoristas y 5000 filas de detalle por
-archivo; reducir el período o elegir un motorista si se supera. No hay paginación
-en la descarga: incluye todos los resultados autorizados dentro de esos límites.
-
-Respuesta **200 binaria**, sin sobre JSON:
-
-```http
-Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-Content-Disposition: attachment; filename="vitago-motoristas-2026-11-01-2026-11-03.xlsx"
-Cache-Control: no-store, private
-```
-
-Para PDF: `Content-Type: application/pdf`, con extensión `.pdf`. El encabezado
-`Content-Disposition` se expone por CORS para que la web conozca el nombre. Puede
-enviarse `Accept: application/pdf`; el parámetro `formato` determina el archivo.
-Los errores conservan JSON aunque se solicite un archivo:
-
-```json
-{"fecha_hasta": ["El reporte admite como máximo 31 días. Reduzca el período."]}
-```
-
-Otros códigos: 400 con el campo afectado (`formato`, fechas, filtros, etc.),
-401 sin sesión y 403 si falta un permiso obligatorio. Si no hay motoristas
-visibles con los filtros, devuelve un archivo informativo **200**, sin exponer
-la existencia de registros ajenos. No convertir esos JSON en errores de conexión.
-
-Excel contiene cinco hojas: **Resumen, Jornadas, Servicios, Temperaturas y
-Desvíos**; sin resultados solo incluye la hoja informativa Resumen. PDF organiza
-los mismos datos por motorista. Orden de motoristas: nombres, apellidos e ID;
-dentro de cada motorista, detalles por fecha ascendente e ID como desempate.
-
-Incluye identificación, empresa/flota, placa, perfil activo, zona horaria,
-asignadas/recolectadas/entregadas/fallidas/canceladas, tubos y frascos conocidos,
-cantidades históricas ausentes, kilómetros medidos/consolidados, calidad y cierre
-de jornadas, tiempos operativos/activos/almuerzo, temperaturas y avisos de desvío.
-Servicios muestra una fila por asignación que intersecta el período, con número,
-empresa, sucursal, solicitante, origen, destino, modalidad, prioridad, estado
-actual del servicio, estado/fechas de esa asignación y cantidades. Una solicitud
-reasignada puede aparecer en el historial de varios motoristas: no contar sus
-filas como entregas de todos ellos. Los contadores respetan el responsable real
-de cada recolección/entrega según el historial existente.
-
-Los kilómetros se suman **por jornadas**, sin multiplicarlos por cada solicitud
-simultánea. Se atribuyen al período de cierre; las jornadas aún abiertas o sin
-medición se muestran como pendientes/N/D, no como cero recorrido. La calidad GPS
-permite distinguir medido de consolidado. El reporte no carga todos los puntos
-GPS ni fotografías/Base64 y no consulta Google.
-
-La comparación histórica de kilómetros con Google queda **pendiente**, según
-confirmación del usuario. No se inventa un valor con una consulta actual ni se
-exportan métricas del proveedor. El archivo advierte esa limitación. Condiciones
-de almacenamiento/exportación: [Google Maps Platform](https://cloud.google.com/maps-platform/terms?utm_campaign=gmp_git_agentskills_v1)
-y [Routes API, apartado19](https://cloud.google.com/maps-platform/terms/maps-service-terms?utm_campaign=gmp_git_agentskills_v1).
+Contrato sustituido por **0.57.0**, documentado al final. El resumen utiliza
+mes/quincena; los servicios diarios tienen una descarga independiente.
+Los filtros y cinco hojas originales se retiraron. Los avisos de desvío
+conservan las reglas descritas a continuación.
 
 ### Detección automática de desvíos
 
@@ -8480,3 +8412,148 @@ Docker local 0.56.0 activo y saludable en ambos puertos, conservando las mismas
 bases, claves y configuración de conexión. Cero migraciones pendientes en ambos
 servicios. Además, 28 lecturas reales de Corporate respondieron 200 en transacción
 READ ONLY, sin crear sesiones ni modificar datos operativos.
+
+## 0.57.0 — Resumen mensual/quincenal y servicios diarios (2026-11-04)
+
+### Resumen de motoristas: una tabla
+
+```http
+GET /api/v1/reportes/motoristas/descargar/?periodo=MENSUAL&mes=2026-10&formato=xlsx
+GET /api/v1/reportes/motoristas/descargar/?periodo=QUINCENAL&mes=2026-10&quincena=1&formato=pdf
+GET /api/v1/reportes/motoristas/descargar/?periodo=QUINCENAL&mes=2026-10&quincena=2&formato=xlsx
+Authorization: Bearer <token_acceso>
+```
+
+| Filtro | Contrato vigente |
+| --- | --- |
+| `periodo` | Obligatorio: `MENSUAL` o `QUINCENAL`. |
+| `mes` | Obligatorio: `AAAA-MM`, mes calendario válido. |
+| `quincena` | Obligatorio solo con `QUINCENAL`: `1` = días 1–15; `2` = día 16 al último día del mes. Con `MENSUAL` debe omitirse. |
+| `formato` | `xlsx` por defecto, o `pdf`. |
+| `empresa_id` | UUID opcional, sujeto al alcance; omitir para flota compartida Network. |
+| `repartidor_id` | UUID opcional: un solo motorista autorizado. |
+| `activo` | Booleano opcional; al omitirlo incluye perfiles inactivos visibles. |
+
+El servidor calcula el período completo; no se aceptan fechas diarias ni rangos
+libres en este endpoint. Rechaza `fecha_desde`, `fecha_hasta`, `fecha`, un mes
+inválido y filtros desconocidos con **400** asociado al campo correspondiente.
+No existe un período predeterminado implícito. Febrero y años bisiestos se
+resuelven por calendario. No se permite un período que termine en 9999-12-31.
+
+Excel tiene **una sola hoja `Resumen`**, y PDF muestra la misma tabla, sin fichas
+por motorista ni servicios, jornadas detalladas, lecturas individuales o desvíos.
+Una fila por motorista, ordenada por nombres, apellidos e ID:
+
+| Columna | Cálculo |
+| --- | --- |
+| Motorista | Nombre y apellidos del perfil. |
+| Empresa | Empresa de flota; `Network - flota compartida` si no tiene una empresa fija. |
+| Placa | Placa vinculada actualmente; `N/D` si no existe. |
+| Jornadas | Jornadas cerradas del período y jornadas que lo intersectan y aún no tienen cierre dentro de él. |
+| Completados | Solicitudes `DELIVERED`, por `entregada_en`. |
+| Fallidos | `PICKUP_FAILED` y `DELIVERY_FAILED`, por `cerrada_en`. |
+| Cancelados | `CANCELLED`, por `cerrada_en`. |
+| Km GPS | Suma de kilómetros medidos de jornadas cerradas dentro del período, sin multiplicarlos por las solicitudes simultáneas. Tres decimales. |
+| Temp. promedio °C | Promedio de todas las temperaturas no nulas de evidencias `FOTO_RECOLECCION` capturadas dentro del período. Dos decimales. |
+
+Los servicios se atribuyen al motorista responsable del evento según las
+asignaciones históricas, no necesariamente al motorista actual de la solicitud.
+Las temperaturas se atribuyen al motorista que registró la recolección.
+El promedio **no** es un promedio de promedios diarios: cada lectura válida
+tiene el mismo peso. Ignora temperaturas nulas, conserva `0.00` real y muestra
+`N/D` cuando no hay lecturas. No sustituye datos históricos ausentes por ceros.
+
+Km `N/D` significa que no hay una medición disponible. Un número con `*` indica
+medición parcial o pendiente de consolidación: puede haber jornadas sin medición
+o sin cerrar. Excel conserva el valor numérico, usando formato con `*`; PDF lo
+muestra junto al número. Un cero medido es `0.000`, no `N/D`.
+Se conservan los criterios de cierre y atribución del resumen administrativo.
+La comparación histórica con Google sigue pendiente; no se inventan kilómetros
+del proveedor ni se hacen llamadas a Google al descargar.
+
+### Servicios: descarga independiente por día
+
+```http
+GET /api/v1/reportes/servicios/descargar/?fecha=2026-10-27&formato=xlsx
+GET /api/v1/reportes/servicios/descargar/?fecha=2026-10-27&repartidor_id=<uuid_motorista>&formato=pdf
+Authorization: Bearer <token_acceso>
+```
+
+| Filtro | Contrato |
+| --- | --- |
+| `fecha` | Obligatoria, `AAAA-MM-DD`, anterior a 9999-12-31. |
+| `formato` | `xlsx` o `pdf`; por defecto `xlsx`. |
+| `empresa_id`, `repartidor_id`, `activo` | Mismas reglas de alcance y tipos que el resumen. |
+
+Sin `repartidor_id` incluye todos los motoristas autorizados por los demás
+filtros. Una tabla, hoja Excel `Servicios`, con columnas: **Motorista, Empresa
+del servicio, Solicitud, Origen, Destino, Estado servicio / asignación, Asignada
+en, Fin de asignación, Tubos, Frascos**. Estado muestra en líneas separadas el
+estado actual de la solicitud y el de su tramo de asignación.
+
+La fecha selecciona **asignaciones vigentes durante ese día operativo**, no solo
+pedidos creados ese día ni una reconstrucción del estado al cierre histórico.
+Una asignación anterior que continuó activa se incluye; una que empezó justo al
+iniciar el día siguiente o terminó justo al comenzar el seleccionado se excluye.
+Los estados son los actuales al descargar. Reasignaciones aparecen por tramo de
+cada motorista; no sumar sus filas como entregas de todos ellos. Solicitudes que
+nunca se asignaron no tienen tramo de motorista y no forman parte de este archivo.
+Orden: motorista (nombre, apellidos, ID), luego asignación (fecha, ID).
+
+Horas y límites del período usan la zona operativa configurada de cada empresa;
+la flota compartida Network usa la del servidor, actualmente Honduras
+(`America/Tegucigalpa`). Las fechas de Excel son valores de fecha/hora locales,
+sin zona incrustada; el PDF las presenta en esa misma zona. No se exportan GPS
+individuales ni imágenes/Base64. Destinos especiales conservan su texto.
+
+### Respuestas, permisos e integración web/móvil
+
+Ambos endpoints conservan los cinco permisos: `reporte.ver`, `repartidor.ver`,
+`solicitud.ver`, `jornada.ver`, `evidencia.ver`. Se requiere alcance global o
+empresa completo en todos; sucursal no da acceso al historial de un motorista.
+En Network solo el alcance global en los cinco permite exportar flota compartida.
+No se amplían permisos a solicitantes ni se exponen registros de otras empresas.
+
+**200 binario**: Excel MIME
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` o PDF
+`application/pdf`, `Cache-Control: no-store, private`, `Pragma: no-cache`,
+`X-Content-Type-Options: nosniff` y `Content-Disposition` expuesto por CORS.
+Nombres: `vitago-motoristas-mensual-2026-10.xlsx`,
+`vitago-motoristas-quincena-1-2026-10.pdf`, `vitago-servicios-2026-10-27.xlsx`.
+`formato` decide la descarga aunque `Accept` solicite PDF.
+
+**400 JSON** conserva el campo; **401** sin sesión; **403** sin permiso.
+Sin resultados visibles devuelve un archivo informativo **200**, con encabezados
+y sin filas ficticias. No convertir el JSON de error en un error de conexión.
+Hasta 200 motoristas por archivo; el diario admite hasta 5000 asignaciones.
+Si supera el tope, **400**, campo `repartidor_id` o `fecha`, indicando reducir el
+alcance. No se trunca silenciosamente y el resumen no tiene tope de 5000 detalles
+porque solo agrega totales. Textos que excedan límites físicos de Excel devuelven
+400 `formato` recomendando PDF. PDF conserva el identificador en continuaciones.
+
+```json
+{"quincena": ["Seleccione 1 (días 1–15) o 2 (día 16 al último del mes)."]}
+```
+
+Para integrar: sustituir el selector de rango diario del **resumen** por tipo
+de período, mes/año y, solo si corresponde, primera/segunda quincena. La sección
+**Servicios** usa día y motorista opcional, con su endpoint independiente.
+Mantener Excel/PDF y procesar la respuesta como archivo, con JSON para errores.
+Los demás resúmenes JSON diarios existentes conservan sus filtros y respuestas.
+Sin modelos, migraciones, dependencias, variables ni cambios de autenticación.
+
+Verificado: **1,049 pruebas completas PostgreSQL aprobadas**, incluyendo
+calendario/bisiestos, límites de Honduras, promedios con lecturas nulas/cero,
+atribución por reasignación, los cinco permisos, segregación Corporate/Network,
+errores JSON, texto largo, Unicode y número constante de consultas por detalle.
+`check`, `makemigrations --check` y `git diff --check` sin incidencias.
+Revisados visualmente cuatro ejemplos ficticios en ambos formatos: resumen
+con continuación, servicios, textos largos y vacío. Ocho variantes de descarga
+real Corporate respondieron 200 en transacción **READ ONLY**, sin guardar
+archivos con datos reales ni crear sesiones.
+
+Docker local **0.57.0** activo y saludable en 8001/8000, con las mismas bases,
+puertos, claves y volúmenes. Ambos destinos y cero migraciones pendientes
+comprobados dentro de los contenedores en READ ONLY. Sin publicación a Git/Render;
+el despliegue público y la adaptación de selectores del frontend son necesarios
+para utilizar este contrato fuera de Docker local.

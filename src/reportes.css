@@ -1,10 +1,51 @@
 .reportes-descarga {
   margin-bottom: 24px;
 }
-.reportes-descarga > p,
-.reportes-descarga > form {
+
+.reportes-introduccion,
+.reportes-nota {
   margin: 16px 20px;
 }
+
+.reportes-lista {
+  margin: 0 20px;
+  display: grid;
+  gap: 0;
+}
+
+.reporte-bloque {
+  padding: 22px 0;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.reporte-bloque-encabezado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.reporte-bloque-encabezado h3,
+.reporte-bloque-encabezado p {
+  margin: 0;
+}
+
+.reporte-bloque-encabezado h3 {
+  margin-top: 4px;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.reporte-bloque-sobrelinea {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .reportes-campos {
   border: 0;
   padding: 0;
@@ -14,6 +55,7 @@
   gap: 16px;
   min-width: 0;
 }
+
 .reportes-campos label {
   display: flex;
   flex-direction: column;
@@ -21,18 +63,47 @@
   min-width: 0;
   font-size: 14px;
 }
+
 .reportes-campos input,
 .reportes-campos select {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
 }
+
 .reportes-acciones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
-.reportes-descarga [role="status"] {
+
+.reporte-descarga-estado {
+  margin: 14px 0 0;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .reportes-introduccion,
+  .reportes-nota,
+  .reportes-lista {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .reporte-bloque-encabezado {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 8px;
+  }
+
+  .reportes-acciones {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .reportes-acciones .boton {
+    width: 100%;
+    justify-content: center;
+  }
 }

@@ -273,6 +273,16 @@ Aprobaron como regresión la compilación, 98 pruebas unitarias y 20 escenarios 
 
 Sin operaciones Git, cambios de backend/móvil, credenciales, datos operativos o publicación externa.
 
+## Reportes periódicos y servicios diarios · contrato 0.57.0 · 2026-11-04
+
+El reporte administrativo se divide en dos bloques claramente diferenciados. «Resumen de motoristas» permite elegir mensual o quincenal, mes/año y la quincena solo cuando corresponde. «Servicios diarios asignados» exige una fecha independiente. Ambos conservan formato Excel/PDF, motorista opcional y filtro de perfiles activos; cada uno mantiene su propio estado de carga, error y descarga.
+
+El cliente llama únicamente a `/reportes/motoristas/descargar/` o `/reportes/servicios/descargar/` según el bloque. El resumen mensual omite `quincena`; ninguno envía los rangos retirados ni paginación. Corporate incorpora su empresa desde el perfil sin mostrar el ID, mientras Network global omite ese filtro. Los errores 400 se enlazan con su control, un error físico de Excel permite seleccionar PDF sin perder filtros y una respuesta con MIME incorrecto no se guarda como archivo.
+
+La presentación conserva el sistema visual existente, con jerarquía propia para cada bloque, cuadrícula flexible y acciones apiladas a 680 px o menos. Se comprobó que ambos formularios caben a 320, 820 y 1440 px sin desbordamiento ni IDs duplicados. La skill frontend-design orientó esta separación visual y la revisión react-best-practices mantuvo componentes estables, estados locales independientes y limpieza de AbortController/object URLs.
+
+Validación final: compilación de producción aprobada, **99 pruebas unitarias** aprobadas y **9 escenarios de navegador** del módulo aprobados. No se ejecutaron Git, despliegues, Docker, cambios de backend/móvil ni llamadas a servicios reales.
+
 ## Rendimiento GPS y preparación de imágenes · contrato 0.56.0 · 2026-11-04
 
 El contrato 0.56 optimiza el procesamiento interno de Django cuando el GPS dispara reintentos de asignación y cuando el backend prepara fotografías Base64. No cambia endpoints, JSON, permisos, fechas, estados o archivos descargados. Por ello se actualizan la copia contractual y las referencias de versión sin modificar React, API cliente, mapas, Docker o dependencias.
