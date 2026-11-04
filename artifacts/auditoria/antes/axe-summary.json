@@ -1,0 +1,138 @@
+[
+  {
+    "width": 375,
+    "path": "/administracion",
+    "version": "4.14.0",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": [
+          {
+            "target": [
+              "footer > span:nth-child(2)"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.33 (foreground color: #6b7685, background color: #f7f8fa, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "incomplete": []
+  },
+  {
+    "width": 375,
+    "path": "/resumenes",
+    "version": "4.14.0",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": [
+          {
+            "target": [
+              ".franja-contexto > div > span"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.27 (foreground color: #65738a, background color: #eef2f8, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "footer > span:nth-child(2)"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.33 (foreground color: #6b7685, background color: #f7f8fa, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "incomplete": [
+      "aria-valid-attr-value",
+      "color-contrast"
+    ]
+  },
+  {
+    "width": 375,
+    "path": "/resumenes:error400",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "nodes": [
+          [
+            ".franja-contexto > div > span"
+          ],
+          [
+            "footer > span:nth-child(2)"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "path": "/administracion",
+    "version": "4.14.0",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": [
+          {
+            "target": [
+              "footer > span:nth-child(2)"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.33 (foreground color: #6b7685, background color: #f7f8fa, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "incomplete": []
+  },
+  {
+    "width": 1440,
+    "path": "/resumenes",
+    "version": "4.14.0",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": [
+          {
+            "target": [
+              ".franja-contexto > div > span"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.27 (foreground color: #65738a, background color: #eef2f8, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "footer > span:nth-child(2)"
+            ],
+            "summary": "Fix any of the following:\n  Element has insufficient color contrast of 4.33 (foreground color: #6b7685, background color: #f7f8fa, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "incomplete": [
+      "aria-valid-attr-value",
+      "color-contrast"
+    ]
+  },
+  {
+    "width": 1440,
+    "path": "/resumenes:error400",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "nodes": [
+          [
+            ".franja-contexto > div > span"
+          ],
+          [
+            "footer > span:nth-child(2)"
+          ]
+        ]
+      }
+    ]
+  }
+]

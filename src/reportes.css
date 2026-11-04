@@ -1,0 +1,38 @@
+.reportes-descarga {
+  margin-bottom: 24px;
+}
+.reportes-descarga > p,
+.reportes-descarga > form {
+  margin: 16px 20px;
+}
+.reportes-campos {
+  border: 0;
+  padding: 0;
+  margin: 0 0 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.reportes-campos label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+}
+.reportes-campos input,
+.reportes-campos select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.reportes-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.reportes-descarga [role="status"] {
+  overflow-wrap: anywhere;
+}

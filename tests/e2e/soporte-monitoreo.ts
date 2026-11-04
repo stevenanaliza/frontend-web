@@ -89,6 +89,9 @@ export async function prepararMonitoreo(page: Page, conPermiso = true) {
           : perfil.permisos,
       });
     if (url.pathname.endsWith("/repartidores/resumenes/")) return enviar(lista);
+    if (url.pathname === "/api/v1/notificaciones/conteo-no-leidas/")
+      return enviar({ conteo_no_leidas: 0 });
+    if (url.pathname === "/api/v1/notificaciones/") return enviar(pagina([]));
     if (url.pathname === "/api/v1/seguimiento/motoristas/") {
       const error = control.errorGps || control.errorDirectorio;
       if (error)

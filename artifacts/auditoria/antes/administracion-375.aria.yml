@@ -1,0 +1,26 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- banner:
+  - button "Abrir navegación"
+  - text: Administración
+  - strong: Corporate
+- main:
+  - heading "Administración" [level=1]
+  - paragraph: Crea y gestiona los registros de VitaGo dentro de tu alcance autorizado.
+  - link "Revisar almuerzos Motoristas en almuerzo y hora de inicio reportada.":
+    - /url: /almuerzos?en_almuerzo=true
+    - heading "Revisar almuerzos" [level=2]
+    - paragraph: Motoristas en almuerzo y hora de inicio reportada.
+  - link "Crear sucursal Registra una sede en una ubicación aprobada.":
+    - /url: /sucursales?crear=1
+    - heading "Crear sucursal" [level=2]
+    - paragraph: Registra una sede en una ubicación aprobada.
+  - link "Crear motorista Vincula un usuario con rol de motorista a su perfil operativo.":
+    - /url: /motoristas?crear=1
+    - heading "Crear motorista" [level=2]
+    - paragraph: Vincula un usuario con rol de motorista a su perfil operativo.
+  - link "Gestionar usuarios y roles Datos de cuenta, permisos, roles y contraseñas.":
+    - /url: /usuarios
+    - heading "Gestionar usuarios y roles" [level=2]
+    - paragraph: Datos de cuenta, permisos, roles y contraseñas.
+- contentinfo: VitaGo Corporate Administración de traslados

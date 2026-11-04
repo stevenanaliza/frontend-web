@@ -10,14 +10,15 @@ import {
 import { Navigate } from "react-router-dom";
 import { useAuth } from "./auth";
 import { api, ApiError, configuracionError } from "./api";
-import { ErrorCampo, ErrorVista } from "./componentes";
+import marcaCorporate from "./assets/marca-corporate.webp";
+import { ErrorCampo, ErrorVista, idErrorCampo } from "./componentes";
 import { rutaInicial } from "./permisos";
 import { useEsperaReintento } from "./useEsperaReintento";
 
 export function Marca({ grande = false }: { grande?: boolean }) {
   return (
     <div className={`marca ${grande ? "grande" : ""}`}>
-      <img src="/marca-corporate.png" alt="" width="42" height="42" />
+      <img src={marcaCorporate} alt="" width="42" height="42" />
       <div>
         <span>
           Vita<span className="marca-go">Go</span>
@@ -129,7 +130,8 @@ export function Login() {
               maxLength={254}
               placeholder="nombre@empresa.com"
               required
-              aria-describedby="correo-error"
+              aria-describedby={idErrorCampo(error, "correo")}
+              aria-invalid={Boolean(idErrorCampo(error, "correo")) || undefined}
             />
             <ErrorCampo error={error} campo="correo" />
             <label htmlFor="contrasena">Contraseña</label>
@@ -141,7 +143,10 @@ export function Login() {
                 autoComplete="current-password"
                 maxLength={128}
                 required
-                aria-describedby="contrasena-error"
+                aria-describedby={idErrorCampo(error, "contrasena")}
+                aria-invalid={
+                  Boolean(idErrorCampo(error, "contrasena")) || undefined
+                }
               />
               <button
                 type="button"

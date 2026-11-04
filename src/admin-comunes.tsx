@@ -20,6 +20,7 @@ import {
   Paginacion,
   Vacio,
   useConsulta,
+  idErrorCampo,
 } from "./componentes";
 import type { z } from "zod";
 
@@ -217,32 +218,39 @@ export function Filtros({
     </section>
   );
 }
-export function ErroresFormulario({ error }: { error: unknown }) {
+export function ErroresFormulario({
+  error,
+  camposIds,
+}: {
+  error: unknown;
+  camposIds?: Record<string, string>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) ref.current?.focus();
   }, [error]);
   return error ? (
     <div ref={ref} tabIndex={-1}>
-      <ErrorVista error={error} />
+      <ErrorVista error={error} camposIds={camposIds} />
     </div>
   ) : null;
 }
 export function Campo({
   nombre,
+  id = nombre,
   etiqueta,
   error,
   ...props
-}: { nombre: string; etiqueta: string; error?: unknown } & Omit<
+}: { nombre: string; id?: string; etiqueta: string; error?: unknown } & Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
   "name" | "id"
 >) {
   return (
-    <label className="campo-form" htmlFor={nombre}>
+    <label className="campo-form" htmlFor={id}>
       {etiqueta}
       <input
         {...props}
-        id={nombre}
+        id={id}
         name={nombre}
         aria-invalid={Boolean(
           error &&
@@ -250,9 +258,9 @@ export function Campo({
           "campos" in error &&
           (error.campos as Record<string, unknown>)[nombre],
         )}
-        aria-describedby={`${nombre}-error`}
+        aria-describedby={idErrorCampo(error, nombre, `${id}-error`)}
       />
-      <ErrorCampo error={error} campo={nombre} />
+      <ErrorCampo error={error} campo={nombre} id={`${id}-error`} />
     </label>
   );
 }

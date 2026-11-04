@@ -39,8 +39,7 @@ import { useAuth } from "./auth";
 import { api } from "./api";
 import { Cargando, ErrorVista, Panel, Vacio } from "./componentes";
 import { Login, Marca } from "./Login";
-import { Resumenes } from "./Resumenes";
-import { DetalleMotorista } from "./DetalleMotorista";
+import { LimiteModulo } from "./LimiteModulo";
 import {
   modulosAdministrativos,
   puedeEntrar,
@@ -50,17 +49,58 @@ import {
   permisosMonitoreo,
   puedeMonitorear,
 } from "./permisos";
-import { Solicitudes, DetalleSolicitud } from "./Solicitudes";
-import { Motoristas } from "./Motoristas";
-import { Usuarios, DetalleUsuario } from "./Usuarios";
-import { Sucursales } from "./Sucursales";
-import { Evidencias } from "./evidencias";
-import { MiCuenta, NuevoUsuario } from "./GestionUsuarios";
-import { NuevaSolicitud } from "./NuevaSolicitud";
-import { Empresas, Ubicaciones } from "./Organizacion";
-import { Vehiculos } from "./Vehiculos";
-import { Administracion } from "./Administracion";
-import { LimitesMotoristas } from "./LimitesMotoristas";
+// Las pantallas administrativas solo se descargan al abrirlas con permiso.
+const Resumenes = lazy(() =>
+  import("./Resumenes").then((m) => ({ default: m.Resumenes })),
+);
+const DetalleMotorista = lazy(() =>
+  import("./DetalleMotorista").then((m) => ({ default: m.DetalleMotorista })),
+);
+const Solicitudes = lazy(() =>
+  import("./Solicitudes").then((m) => ({ default: m.Solicitudes })),
+);
+const DetalleSolicitud = lazy(() =>
+  import("./Solicitudes").then((m) => ({ default: m.DetalleSolicitud })),
+);
+const Motoristas = lazy(() =>
+  import("./Motoristas").then((m) => ({ default: m.Motoristas })),
+);
+const Usuarios = lazy(() =>
+  import("./Usuarios").then((m) => ({ default: m.Usuarios })),
+);
+const DetalleUsuario = lazy(() =>
+  import("./Usuarios").then((m) => ({ default: m.DetalleUsuario })),
+);
+const Sucursales = lazy(() =>
+  import("./Sucursales").then((m) => ({ default: m.Sucursales })),
+);
+const Evidencias = lazy(() =>
+  import("./evidencias").then((m) => ({ default: m.Evidencias })),
+);
+const MiCuenta = lazy(() =>
+  import("./GestionUsuarios").then((m) => ({ default: m.MiCuenta })),
+);
+const NuevoUsuario = lazy(() =>
+  import("./GestionUsuarios").then((m) => ({ default: m.NuevoUsuario })),
+);
+const NuevaSolicitud = lazy(() =>
+  import("./NuevaSolicitud").then((m) => ({ default: m.NuevaSolicitud })),
+);
+const Empresas = lazy(() =>
+  import("./Organizacion").then((m) => ({ default: m.Empresas })),
+);
+const Ubicaciones = lazy(() =>
+  import("./Organizacion").then((m) => ({ default: m.Ubicaciones })),
+);
+const Vehiculos = lazy(() =>
+  import("./Vehiculos").then((m) => ({ default: m.Vehiculos })),
+);
+const Administracion = lazy(() =>
+  import("./Administracion").then((m) => ({ default: m.Administracion })),
+);
+const LimitesMotoristas = lazy(() =>
+  import("./LimitesMotoristas").then((m) => ({ default: m.LimitesMotoristas })),
+);
 const Monitorear = lazy(() => import("./Monitorear"));
 const Almuerzos = lazy(() => import("./PaginaAlmuerzos"));
 const iconos = [
@@ -337,7 +377,11 @@ function Estructura() {
           </span>
         </header>
         <main id="contenido" tabIndex={-1}>
-          <Outlet />
+          <LimiteModulo key={ubicacion.pathname}>
+            <Suspense fallback={<Cargando texto="Abriendo módulo…" />}>
+              <Outlet />
+            </Suspense>
+          </LimiteModulo>
         </main>
         <footer className="app-pie">
           <span>VitaGo Corporate</span>

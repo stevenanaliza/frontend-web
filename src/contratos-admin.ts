@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cantidadSchema } from "./carga";
+import { camposCobertura } from "./cobertura";
 import { perfilSchema, resumenSchema } from "./contratos";
 
 const contador = z.number().int().nonnegative();
@@ -83,6 +84,7 @@ export const rolesHistorialSchema = z.object({
   ),
 });
 export const motoristaSchema = resumenSchema.shape.carga_actual.extend({
+  ...camposCobertura,
   id: z.string(),
   usuario: persona.extend({
     correo: z.string(),

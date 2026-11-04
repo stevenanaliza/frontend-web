@@ -106,7 +106,9 @@ test("respeta el intervalo y umbrales del servidor con el reloj del navegador de
   });
   await page.goto("/monitorear");
   await expect(page.locator("gmp-marcador-prueba")).toHaveCount(1);
-  await expect(page.getByRole("status")).toContainText("cada 7 segundos");
+  await expect(page.locator(".monitor-actualizacion")).toContainText(
+    "cada 7 segundos",
+  );
   await expect(page.locator(".monitor-pin.antiguo")).toHaveCount(0);
   await page.clock.fastForward(4000);
   await expect(page.locator(".monitor-pin.antiguo")).toHaveCount(1);

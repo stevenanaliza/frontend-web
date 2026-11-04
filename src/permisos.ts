@@ -17,6 +17,20 @@ export const empresaDeConsulta = (
   puedeElegirEmpresa(perfil) ? (solicitada ?? "") : (perfil?.empresa?.id ?? "");
 export const puedeVerReportes = (perfil: Perfil) =>
   tieneTodos(perfil, permisosReporte);
+export const puedeDescargarReportes = (perfil: Perfil) =>
+  puedeVerReportes(perfil) &&
+  perfil.roles.some(
+    (r) =>
+      (r.tipo_alcance === "GLOBAL" &&
+        (puedeElegirEmpresa(perfil) || Boolean(perfil.empresa?.id))) ||
+      (!puedeElegirEmpresa(perfil) &&
+        ["ADMINISTRADOR_CORPORATIVO", "GERENTE_OPERACIONES"].includes(
+          r.codigo,
+        ) &&
+        r.tipo_alcance === "EMPRESA" &&
+        Boolean(perfil.empresa?.id) &&
+        r.empresa_id === perfil.empresa?.id),
+  );
 export const permisosMonitoreo = ["repartidor.ver_ubicacion"];
 export const puedeMonitorear = (perfil: Perfil) =>
   tieneTodos(perfil, permisosMonitoreo) &&

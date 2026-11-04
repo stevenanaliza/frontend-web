@@ -528,7 +528,11 @@ export function DetalleSolicitud() {
                 {datos.eventos.map((evento) => (
                   <li key={evento.id}>
                     <strong>
-                      {evento.tipo.replaceAll("_", " ").toLocaleLowerCase("es")}
+                      {evento.tipo === "DESVIACION_RUTA"
+                        ? "Desvío de ruta reportado"
+                        : evento.tipo
+                            .replaceAll("_", " ")
+                            .toLocaleLowerCase("es")}
                     </strong>
                     <time dateTime={evento.creado_en}>
                       {fechaHora(evento.creado_en, zona)}

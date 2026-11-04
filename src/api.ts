@@ -1,6 +1,12 @@
 import { ApiError, ContratoError, parsear } from "./errores";
 export { ApiError, ContratoError, parsear } from "./errores";
 import { tokensSchema, type Tokens } from "./contratos";
+import {
+  nombreReporte,
+  tiposReporte,
+  type FormatoReporte,
+  type DescargaReporte,
+} from "./archivos-reporte";
 
 export function crearCliente(
   origen: string,
@@ -63,7 +69,7 @@ export function crearCliente(
     ruta: string,
     init: RequestInit = {},
     autorizado = false,
-    binario = false,
+    binario: boolean | FormatoReporte = false,
   ) {
     if (cierreTemporal && performance.now() < cierreTemporal.reintentarEn)
       throw cierreTemporal;
@@ -78,7 +84,14 @@ export function crearCliente(
     )
       throw Error("Ruta de API no permitida");
     const headers = new Headers(init.headers);
-    headers.set("Accept", binario ? "*/*" : "application/json");
+    headers.set(
+      "Accept",
+      typeof binario === "string"
+        ? tiposReporte[binario]
+        : binario
+          ? "*/*"
+          : "application/json",
+    );
     if (init.body instanceof FormData) headers.delete("Content-Type");
     else if (init.body) headers.set("Content-Type", "application/json");
     if (autorizado && tokens)
@@ -106,6 +119,17 @@ export function crearCliente(
         ?.split(";")[0]
         .trim()
         .toLowerCase();
+      if (typeof binario === "string") {
+        if (tipo !== tiposReporte[binario])
+          throw new ContratoError(["Content-Type de reporte"]);
+        return {
+          blob: await respuesta.blob(),
+          nombre: nombreReporte(
+            respuesta.headers.get("Content-Disposition"),
+            binario,
+          ),
+        } satisfies DescargaReporte;
+      }
       if (!tipo || !["image/jpeg", "image/png", "image/webp"].includes(tipo))
         throw new ContratoError(["Content-Type de evidencia"]);
       return await respuesta.blob();
@@ -182,7 +206,7 @@ export function crearCliente(
   async function solicitar(
     ruta: string,
     init: RequestInit = {},
-    binario = false,
+    binario: boolean | FormatoReporte = false,
   ) {
     if (!tokens) throw new ApiError(401);
     const version = versionSesion;
@@ -232,6 +256,27 @@ export function crearCliente(
       if (!(resultado instanceof Blob)) throw new ContratoError(["archivo"]);
       return resultado;
     },
+    reporte: async (
+      formato: FormatoReporte,
+      filtros: Record<string, string>,
+      signal?: AbortSignal,
+    ): Promise<DescargaReporte> => {
+      const resultado = await solicitar(
+        `/api/v1/reportes/motoristas/descargar/${consulta({ ...filtros, formato })}`,
+        { signal },
+        formato,
+      );
+      if (
+        !resultado ||
+        typeof resultado !== "object" ||
+        !("blob" in resultado) ||
+        !(resultado.blob instanceof Blob) ||
+        !("nombre" in resultado) ||
+        typeof resultado.nombre !== "string"
+      )
+        throw new ContratoError(["archivo de reporte"]);
+      return { blob: resultado.blob, nombre: resultado.nombre };
+    },
     limpiar,
     escucharSesion: (callback: () => void) => {
       alPerderSesion = callback;
@@ -269,8 +314,7 @@ function inicializar() {
       import.meta.env.VITE_API_URL ?? "",
       almacenamiento,
       fetch,
-      import.meta.env.DEV &&
-        import.meta.env.MODE !== "prueba" &&
+      import.meta.env.MODE !== "prueba" &&
         import.meta.env.VITE_API_PROXY === "true",
     );
   } catch (error) {

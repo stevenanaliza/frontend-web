@@ -1,4 +1,5 @@
 import { cantidad } from "./carga";
+import { ReportesDescargables } from "./ReportesDescargables";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
@@ -92,6 +93,7 @@ export function Resumenes() {
           Actualizar
         </button>
       </div>
+      <ReportesDescargables />
       <div className="franja-contexto">
         <CalendarDays size={20} aria-hidden="true" />
         <div>

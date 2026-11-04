@@ -6,6 +6,7 @@ import { detalleSolicitudSchema, motoristaSchema } from "./contratos-admin";
 import { cantidad, validarCarga } from "./carga";
 import { Campo } from "./admin-comunes";
 import { Formulario, SelectorRemoto, useOperacion } from "./formularios";
+import { puedeElegirEmpresa } from "./permisos";
 
 type Solicitud = z.infer<typeof detalleSolicitudSchema>;
 export function OperacionesSolicitud({
@@ -110,6 +111,8 @@ function Operacion({
   guardado: () => void;
 }) {
   const [motorista, setMotorista] = useState("");
+  const { perfil } = useAuth();
+  const red = puedeElegirEmpresa(perfil);
   const operacion = useOperacion();
   const titulo =
     accion === "asignar"
@@ -173,28 +176,33 @@ function Operacion({
       {accion === "asignar" && (
         <>
           <p className="ayuda-form">
-            Se consultan los perfiles disponibles para esta empresa y el tamaño
-            del pedido. La asignación revalida GPS, jornada, cupo y prioridad en
-            el servidor.
+            Se consultan los candidatos para la recolección y la carga real de
+            esta solicitud. La asignación revalida país, departamento, GPS,
+            jornada, cupo y prioridad en el servidor. Los perfiles sin cobertura
+            configurada no pueden recibir solicitudes nuevas.
           </p>
           <SelectorRemoto
             ruta="/api/v1/repartidores/disponibles/"
             schema={motoristaSchema}
             filtros={{
-              empresa_id: solicitud.empresa_id,
-              cantidad_tubos: solicitud.cantidad_tubos!,
-              cantidad_frascos: solicitud.cantidad_frascos!,
+              solicitud_id: solicitud.id,
             }}
             nombre="repartidor_id"
             etiqueta="Motoristas disponibles"
             valor={motorista}
             cambiar={(id) => setMotorista(id)}
             describir={(m) =>
-              `${m.usuario.nombres} ${m.usuario.apellidos} · ${m.tubos_disponibles} tubos y ${cantidad(m.frascos_disponibles)} frascos disponibles`
+              `${m.usuario.nombres} ${m.usuario.apellidos} · ${m.departamento_operacion ?? "Departamento no informado"} · ${m.tubos_disponibles} tubos y ${cantidad(m.frascos_disponibles)} frascos disponibles`
             }
             permitido={(m) =>
               m.puede_recibir_solicitudes &&
-              m.empresa_id === solicitud.empresa_id &&
+              m.cobertura_configurada === true &&
+              Boolean(
+                m.pais_operacion_id && m.departamento_operacion?.trim(),
+              ) &&
+              (red
+                ? m.empresa_id === null
+                : m.empresa_id === solicitud.empresa_id) &&
               m.id !== solicitud.repartidor_asignado_id
             }
             error={operacion.error}

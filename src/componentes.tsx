@@ -91,9 +91,11 @@ export function Vacio({
 export function ErrorVista({
   error,
   reintentar,
+  camposIds,
 }: {
   error: unknown;
   reintentar?: () => void;
+  camposIds?: Record<string, string>;
 }) {
   const esApi = error instanceof ApiError;
   const espera = useEsperaReintento(error);
@@ -127,7 +129,7 @@ export function ErrorVista({
         <ul>
           {campos.map(([campo, valor]) => (
             <li key={campo}>
-              <a href={`#${campo}`}>{campo}</a>:{" "}
+              <a href={`#${camposIds?.[campo] ?? campo}`}>{campo}</a>:{" "}
               {Array.isArray(valor)
                 ? valor.join(" ")
                 : typeof valor === "string"
@@ -152,16 +154,25 @@ export function ErrorVista({
     </div>
   );
 }
+export function idErrorCampo(
+  error: unknown,
+  campo: string,
+  id = `${campo}-error`,
+) {
+  return error instanceof ApiError && error.campos[campo] ? id : undefined;
+}
 export function ErrorCampo({
   error,
   campo,
+  id,
 }: {
   error: unknown;
   campo: string;
+  id?: string;
 }) {
   const valor = error instanceof ApiError ? error.campos[campo] : null;
   return valor ? (
-    <span className="error-campo" id={`${campo}-error`}>
+    <span className="error-campo" id={id ?? `${campo}-error`}>
       {Array.isArray(valor) ? valor.join(" ") : String(valor)}
     </span>
   ) : null;

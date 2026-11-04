@@ -1,0 +1,30 @@
+- region "Descargar reportes de motoristas":
+  - heading "Descargar reportes de motoristas" [level=2]
+  - paragraph: Jornadas, servicios, temperaturas y desvíos en un archivo. Sin fechas se usa el día del servidor; una sola fecha consulta ese día. Máximo 31 días, 200 motoristas y 5000 filas de detalle.
+  - alert:
+    - strong: Revisa los campos indicados.
+    - list:
+      - listitem:
+        - link "formato":
+          - /url: "#descarga-formato"
+        - text: ": Un texto supera los 32767 caracteres por celda de Excel. Descargue el reporte en PDF."
+  - group "Filtros del archivo":
+    - text: Filtros del archivo Formato
+    - combobox "Formato" [invalid]:
+      - option "Excel (.xlsx)" [selected]
+      - option "PDF"
+    - text: Un texto supera los 32767 caracteres por celda de Excel. Descargue el reporte en PDF. Desde
+    - textbox "Desde"
+    - text: Hasta (inclusive)
+    - textbox "Hasta (inclusive)"
+    - text: Perfiles del reporte
+    - combobox "Perfiles del reporte":
+      - option "Todos, incluidos inactivos" [selected]
+      - option "Activos"
+      - option "Inactivos"
+    - text: Motorista del reporte (UUID opcional)
+    - textbox "Motorista del reporte (UUID opcional)":
+      - /placeholder: Todos los autorizados
+  - button "Descargar reporte"
+  - text: Solo Analiza.
+  - paragraph: El archivo incluye todo el resultado autorizado; la paginación de la tabla no lo limita. Los kilómetros provienen de jornadas. La comparación histórica con Google está pendiente.

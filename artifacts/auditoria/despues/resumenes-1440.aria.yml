@@ -1,0 +1,123 @@
+- link "Saltar al contenido":
+  - /url: "#contenido"
+- complementary:
+  - text: VitaGo CORPORATE
+  - strong: Analiza
+  - text: Entorno Corporate
+  - navigation "Navegación principal":
+    - link "Administración":
+      - /url: /administracion
+    - link "Almuerzos":
+      - /url: /almuerzos
+    - paragraph: Operación
+    - link "Resúmenes diarios":
+      - /url: /resumenes
+    - paragraph: Administración
+    - link "Solicitudes":
+      - /url: /solicitudes
+    - link "Usuarios y roles":
+      - /url: /usuarios
+    - link "Sucursales":
+      - /url: /sucursales
+    - link "Motoristas":
+      - /url: /motoristas
+    - link "Evidencias":
+      - /url: /evidencias
+  - paragraph: Administración protegida Permisos verificados por el servidor
+  - text: AD
+  - strong: Administradora De prueba
+  - text: Administración de prueba
+  - link "Mi cuenta y contraseña":
+    - /url: /mi-cuenta
+  - button "Cerrar sesión"
+- banner:
+  - text: Administración
+  - strong: Corporate
+  - text: Entorno independiente
+- main:
+  - heading "Resúmenes diarios" [level=1]
+  - paragraph: La actividad de cada motorista, con el detalle que necesitas.
+  - button "Actualizar"
+  - region "Descargar reportes de motoristas":
+    - heading "Descargar reportes de motoristas" [level=2]
+    - paragraph: Jornadas, servicios, temperaturas y desvíos en un archivo. Sin fechas se usa el día del servidor; una sola fecha consulta ese día. Máximo 31 días, 200 motoristas y 5000 filas de detalle.
+    - group "Filtros del archivo":
+      - text: Filtros del archivo Formato
+      - combobox "Formato":
+        - option "Excel (.xlsx)" [selected]
+        - option "PDF"
+      - text: Desde
+      - textbox "Desde"
+      - text: Hasta (inclusive)
+      - textbox "Hasta (inclusive)"
+      - text: Perfiles del reporte
+      - combobox "Perfiles del reporte":
+        - option "Todos, incluidos inactivos" [selected]
+        - option "Activos"
+        - option "Inactivos"
+      - text: Motorista del reporte (UUID opcional)
+      - textbox "Motorista del reporte (UUID opcional)":
+        - /placeholder: Todos los autorizados
+    - button "Descargar reporte"
+    - text: Solo Analiza.
+    - paragraph: El archivo incluye todo el resultado autorizado; la paginación de la tabla no lo limita. Los kilómetros provienen de jornadas. La comparación histórica con Google está pendiente.
+  - strong: Hoy, según la zona operativa de cada motorista
+  - text: Actividad diaria · Kilometraje de jornadas cerradas Solo consulta
+  - region "Filtros de resúmenes":
+    - text: Fecha operativa
+    - textbox "Fecha operativa"
+    - text: Estado del perfil
+    - combobox "Estado del perfil":
+      - option "Todos los perfiles" [selected]
+      - option "Activos"
+      - option "Inactivos"
+    - text: Filas por página
+    - combobox "Filas por página":
+      - option "20" [selected]
+      - option "50"
+      - option "100"
+    - button "Más filtros"
+    - button "Aplicar filtros"
+  - heading "Actividad por motorista" [level=2]
+  - text: 1 Cada hito se contabiliza por separado
+  - region "Resúmenes de motoristas":
+    - table "Actividad del día seleccionado por motorista; las etapas son independientes.":
+      - caption: Actividad del día seleccionado por motorista; las etapas son independientes.
+      - rowgroup:
+        - row "Motorista Solicitudes Asignadas / recogidas / entregadas Tubos Recogidos / entregados conocidos Frascos Recogidos / entregados conocidos Temperatura Promedio de recolecciones Km de jornadas cerradas Medidos / consolidados Detalle":
+          - columnheader "Motorista"
+          - columnheader "Solicitudes Asignadas / recogidas / entregadas"
+          - columnheader "Tubos Recogidos / entregados conocidos"
+          - columnheader "Frascos Recogidos / entregados conocidos"
+          - columnheader "Temperatura Promedio de recolecciones"
+          - columnheader "Km de jornadas cerradas Medidos / consolidados"
+          - columnheader "Detalle"
+      - rowgroup:
+        - row "MD Motorista De prueba Analiza · Activo 27 de octubre de 2026 2 2 2 0 fallidas · 0 canceladas 6 / 6 No registrado / No registrado No registrado recolecciones sin cantidad No registrado entregas sin cantidad 4.00 °C 2 con lectura · 0 sin lectura 12.345 / 12.345 Completo Ver detalle de Motorista De prueba":
+          - cell "MD Motorista De prueba Analiza · Activo 27 de octubre de 2026":
+            - link "MD Motorista De prueba Analiza · Activo 27 de octubre de 2026":
+              - /url: /motoristas/11111111-1111-4111-8111-111111111111?fecha_operativa=2026-10-27
+              - text: MD
+              - strong: Motorista De prueba
+              - text: Analiza · Activo 27 de octubre de 2026
+          - cell "2 2 2 0 fallidas · 0 canceladas"
+          - cell "6 / 6":
+            - strong: 6 / 6
+          - cell "No registrado / No registrado No registrado recolecciones sin cantidad No registrado entregas sin cantidad":
+            - strong: No registrado / No registrado
+            - text: No registrado recolecciones sin cantidad No registrado entregas sin cantidad
+          - cell "4.00 °C 2 con lectura · 0 sin lectura":
+            - strong: 4.00 °C
+            - text: 2 con lectura · 0 sin lectura
+          - cell "12.345 / 12.345 Completo":
+            - strong: 12.345 / 12.345
+            - text: Completo
+          - cell "Ver detalle de Motorista De prueba":
+            - link "Ver detalle de Motorista De prueba":
+              - /url: /motoristas/11111111-1111-4111-8111-111111111111?fecha_operativa=2026-10-27
+  - text: 1 registros · Página 1 de 1
+  - button "Anterior" [disabled]
+  - button "Siguiente" [disabled]
+  - text: "Generado: 27 oct 2026, 12:00 p. m. · America/Tegucigalpa"
+  - paragraph: Los kilómetros corresponden a jornadas cerradas. Las cantidades conocidas de tubos y frascos pueden ser parciales cuando existen históricos sin declarar. Consulta el detalle para ver la carga actual.
+- contentinfo: VitaGo Corporate Administración de traslados

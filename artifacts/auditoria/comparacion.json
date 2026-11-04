@@ -1,0 +1,122 @@
+{
+  "antes": {
+    "lighthouse": "13.6.0",
+    "chrome": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "condiciones": {
+      "formFactor": "mobile",
+      "screenEmulation": {
+        "mobile": true,
+        "width": 375,
+        "height": 812,
+        "deviceScaleFactor": 1,
+        "disabled": false
+      },
+      "throttling": {
+        "rttMs": 150,
+        "throughputKbps": 1638.4,
+        "requestLatencyMs": 562.5,
+        "downloadThroughputKbps": 1474.5600000000002,
+        "uploadThroughputKbps": 675,
+        "cpuSlowdownMultiplier": 4
+      },
+      "method": "simulate"
+    },
+    "metricas": {
+      "largest-contentful-paint": {
+        "mediana": 1888.3729999999998,
+        "min": 1841.0722499999993,
+        "max": 1894.417
+      },
+      "first-contentful-paint": {
+        "mediana": 1888.3729999999998,
+        "min": 1841.0722499999993,
+        "max": 1894.417
+      },
+      "speed-index": {
+        "mediana": 6090.718368003229,
+        "min": 6080.527702001282,
+        "max": 6161.466448002879
+      },
+      "total-blocking-time": {
+        "mediana": 10.5,
+        "min": 7.5,
+        "max": 28.5
+      },
+      "cumulative-layout-shift": {
+        "mediana": 0.01791487068965517,
+        "min": 0.01791487068965517,
+        "max": 0.01791487068965517
+      },
+      "total-byte-weight": {
+        "mediana": 1802175,
+        "min": 1802174,
+        "max": 1802175
+      }
+    },
+    "puntuaciones": {
+      "performance": 0.93,
+      "accessibility": 1,
+      "best-practices": 1
+    }
+  },
+  "despues": {
+    "lighthouse": "13.6.0",
+    "chrome": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "condiciones": {
+      "formFactor": "mobile",
+      "screenEmulation": {
+        "mobile": true,
+        "width": 375,
+        "height": 812,
+        "deviceScaleFactor": 1,
+        "disabled": false
+      },
+      "throttling": {
+        "rttMs": 150,
+        "throughputKbps": 1638.4,
+        "requestLatencyMs": 562.5,
+        "downloadThroughputKbps": 1474.5600000000002,
+        "uploadThroughputKbps": 675,
+        "cpuSlowdownMultiplier": 4
+      },
+      "method": "simulate"
+    },
+    "metricas": {
+      "largest-contentful-paint": {
+        "mediana": 1540.762600000001,
+        "min": 1540.7430000000002,
+        "max": 1545.5595500000004
+      },
+      "first-contentful-paint": {
+        "mediana": 1540.762600000001,
+        "min": 1540.7430000000002,
+        "max": 1545.5595500000004
+      },
+      "speed-index": {
+        "mediana": 5387.415911997519,
+        "min": 5372.636522000879,
+        "max": 5391.544698000428
+      },
+      "total-blocking-time": {
+        "mediana": 1.5,
+        "min": 0.5,
+        "max": 1.5
+      },
+      "cumulative-layout-shift": {
+        "mediana": 0,
+        "min": 0,
+        "max": 0
+      },
+      "total-byte-weight": {
+        "mediana": 206827,
+        "min": 206827,
+        "max": 206828
+      }
+    },
+    "puntuaciones": {
+      "performance": 0.95,
+      "accessibility": 1,
+      "best-practices": 1
+    }
+  }
+}

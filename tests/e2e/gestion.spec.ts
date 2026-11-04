@@ -389,7 +389,7 @@ test("alta de motorista selecciona usuario con rol y motocicleta de su empresa",
     vehiculo_id: moto.id,
   });
 });
-test("asigna motorista por perfil y filtra disponibles por tubos y frascos; corrige y cancela", async ({
+test("asigna motorista por perfil y consulta candidatos por solicitud; corrige y cancela", async ({
   page,
 }) => {
   const peticiones = await preparar(page);
@@ -409,13 +409,13 @@ test("asigna motorista por perfil y filtra disponibles por tubos y frascos; corr
   expect(
     peticiones
       .find((p) => p.ruta.endsWith("/disponibles/"))
-      ?.query.get("cantidad_tubos"),
-  ).toBe("3");
+      ?.query.get("solicitud_id"),
+  ).toBe(solicitud.id);
   expect(
     peticiones
       .find((p) => p.ruta.endsWith("/disponibles/"))
-      ?.query.get("cantidad_frascos"),
-  ).toBe("2");
+      ?.query.has("cantidad_frascos"),
+  ).toBe(false);
   expect(
     peticiones.find((p) => p.ruta.endsWith("/asignaciones/"))?.cuerpo
       .repartidor_id,

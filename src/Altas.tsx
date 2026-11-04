@@ -10,6 +10,14 @@ import {
 } from "./contratos-admin";
 import { Campo, uuidPattern } from "./admin-comunes";
 import { ErrorCampo } from "./componentes";
+import { puedeElegirEmpresa } from "./permisos";
+import { puedeAdministrarCobertura } from "./cobertura";
+import {
+  CamposCobertura,
+  cuerpoCobertura,
+  idsCobertura,
+  type ValoresCobertura,
+} from "./CoberturaMotorista";
 import {
   EmpresaCampo,
   Formulario,
@@ -131,6 +139,8 @@ export function NuevoVehiculo({
   creado: (id: string) => void;
   permitirInactivo?: boolean;
 }) {
+  const { perfil } = useAuth();
+  const red = puedeElegirEmpresa(perfil);
   const operacion = useOperacion();
   return (
     <Formulario
@@ -139,14 +149,14 @@ export function NuevoVehiculo({
       cancelar={cerrar}
       textoGuardar="Registrar motocicleta"
       enviar={async (datos) => {
-        if (!empresa)
+        if (!red && !empresa)
           throw new ApiError(400, { empresa_id: ["Selecciona una empresa."] });
         const nuevo = parsear(
           vehiculoSchema,
           await api.solicitar("/api/v1/vehiculos/", {
             method: "POST",
             body: JSON.stringify({
-              empresa_id: empresa,
+              ...(!red ? { empresa_id: empresa } : {}),
               placa: String(datos.get("placa")).trim(),
               tipo: "MOTOCICLETA",
               marca: String(datos.get("marca")).trim() || null,
@@ -209,7 +219,13 @@ export function NuevoMotorista({
   creado: () => void;
 }) {
   const { perfil } = useAuth();
+  const red = puedeElegirEmpresa(perfil);
   const [empresa, setEmpresa] = useState(perfil?.empresa?.id ?? "");
+  const [configurar, setConfigurar] = useState(false);
+  const [cobertura, setCobertura] = useState<ValoresCobertura>({
+    pais: "",
+    departamento: "",
+  });
   const [usuario, setUsuario] = useState(""),
     [vehiculo, setVehiculo] = useState("");
   const [registrarVehiculo, setRegistrarVehiculo] = useState(false),
@@ -233,16 +249,20 @@ export function NuevoMotorista({
       operacion={operacion}
       cancelar={cerrar}
       textoGuardar="Crear motorista"
+      camposIds={idsCobertura("alta-cobertura")}
       aviso={
         <p className="ayuda-form">
-          La persona debe tener previamente el rol de motorista de la empresa.
-          El servidor verifica usuario, rol y vehículo.
+          La persona debe tener previamente el rol de motorista{" "}
+          {red ? "global de Network" : "de la empresa"}. El servidor verifica
+          usuario, rol y vehículo.
         </p>
       }
       enviar={async () => {
-        if (!empresa || !usuario)
+        if ((!red && !empresa) || !usuario)
           throw new ApiError(400, {
-            ...(!empresa ? { empresa_id: ["Selecciona una empresa."] } : {}),
+            ...(!red && !empresa
+              ? { empresa_id: ["Selecciona una empresa."] }
+              : {}),
             ...(!usuario
               ? { usuario_id: ["Selecciona un usuario elegible."] }
               : {}),
@@ -252,29 +272,34 @@ export function NuevoMotorista({
           await api.solicitar("/api/v1/repartidores/", {
             method: "POST",
             body: JSON.stringify({
-              empresa_id: empresa,
+              ...(!red ? { empresa_id: empresa } : {}),
               usuario_id: usuario,
               vehiculo_id: vehiculo || null,
+              ...(configurar ? cuerpoCobertura(red, cobertura) : {}),
             }),
           }),
         );
         creado();
       }}
     >
-      <EmpresaCampo
-        valor={empresa}
-        cambiar={(id) => {
-          setEmpresa(id);
-          setUsuario("");
-          setVehiculo("");
-        }}
-        error={operacion.error}
-      />
-      {empresa && (
+      {!red && (
+        <EmpresaCampo
+          valor={empresa}
+          cambiar={(id) => {
+            setEmpresa(id);
+            setUsuario("");
+            setVehiculo("");
+            setConfigurar(false);
+            setCobertura({ pais: "", departamento: "" });
+          }}
+          error={operacion.error}
+        />
+      )}
+      {(red || empresa) && (
         <>
           {perfil?.permisos.includes("usuario.ver") ? (
             <SelectorRemoto
-              key={`usuarios:${empresa}`}
+              key={`usuarios:${red ? "RED" : empresa}`}
               ruta="/api/v1/usuarios/"
               schema={usuarioSchema}
               nombre="usuario_id"
@@ -284,11 +309,13 @@ export function NuevoMotorista({
               describir={(u) => `${u.nombres} ${u.apellidos} · ${u.correo}`}
               permitido={(u) =>
                 u.estado === "ACTIVO" &&
-                u.empresa_id === empresa &&
-                u.roles.some(
-                  (r) =>
-                    r.codigo === "REPARTIDOR_CORPORATIVO" &&
-                    r.empresa_id === empresa,
+                (red ? u.empresa_id === null : u.empresa_id === empresa) &&
+                u.roles.some((r) =>
+                  red
+                    ? r.codigo === "REPARTIDOR_RED" &&
+                      r.tipo_alcance === "GLOBAL"
+                    : r.codigo === "REPARTIDOR_CORPORATIVO" &&
+                      r.empresa_id === empresa,
                 )
               }
               error={operacion.error}
@@ -310,7 +337,7 @@ export function NuevoMotorista({
               ruta="/api/v1/vehiculos/"
               schema={vehiculoSchema}
               filtros={{
-                empresa_id: empresa,
+                ...(!red ? { empresa_id: empresa } : {}),
                 estado: "ACTIVO",
                 tipo: "MOTOCICLETA",
               }}
@@ -322,7 +349,7 @@ export function NuevoMotorista({
                 `${v.placa} · ${[v.marca, v.modelo].filter(Boolean).join(" ")}`
               }
               permitido={(v) =>
-                v.empresa_id === empresa &&
+                (red ? v.empresa_id === null : v.empresa_id === empresa) &&
                 v.estado === "ACTIVO" &&
                 v.tipo === "MOTOCICLETA"
               }
@@ -360,6 +387,30 @@ export function NuevoMotorista({
             Un perfil sin motocicleta activa no podrá operar hasta cumplir los
             requisitos del backend.
           </p>
+          {puedeAdministrarCobertura(perfil, red ? null : empresa) && (
+            <label className="campo-form">
+              <input
+                type="checkbox"
+                checked={configurar}
+                onChange={(e) => setConfigurar(e.target.checked)}
+              />
+              Configurar departamento de operación ahora
+            </label>
+          )}
+          {configurar ? (
+            <CamposCobertura
+              empresa={red ? null : empresa}
+              valor={cobertura}
+              cambiar={setCobertura}
+              error={operacion.error}
+              prefijo="alta-cobertura"
+            />
+          ) : (
+            <p className="aviso">
+              Este perfil quedará con departamento pendiente y no recibirá
+              solicitudes nuevas hasta configurar su cobertura.
+            </p>
+          )}
         </>
       )}
     </Formulario>

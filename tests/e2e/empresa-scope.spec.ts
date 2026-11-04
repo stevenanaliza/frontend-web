@@ -82,6 +82,9 @@ async function preparar(page: Page, network = false, globalCorporate = false) {
     if (ruta.endsWith("iniciar-sesion/")) return responder(tokens);
     if (ruta.endsWith("mi-perfil/")) return responder(usuario);
     if (ruta.endsWith("/repartidores/resumenes/")) return responder(lista);
+    if (ruta === "/api/v1/notificaciones/conteo-no-leidas/")
+      return responder({ conteo_no_leidas: 0 });
+    if (ruta === "/api/v1/notificaciones/") return responder(paginar([]));
     if (ruta === "/api/v1/seguimiento/motoristas/") {
       const base = ejemplosSeccion("## 0.45.0 — Ubicación administrativa")[0];
       return responder({

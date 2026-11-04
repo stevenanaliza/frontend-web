@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { useAuth } from "./auth";
-import { motoristaSchema } from "./contratos-admin";
+import { motoristaSchema, type Motorista } from "./contratos-admin";
+import { EditarCobertura } from "./CoberturaMotorista";
+import { puedeAdministrarCobertura, textoCobertura } from "./cobertura";
 import {
   Cabecera,
   Filtros,
@@ -25,12 +27,16 @@ export function Motoristas() {
   const empresa = empresaDeConsulta(perfil, params.get("empresa_id"));
   const [nuevo, setNuevo] = useState(params.get("crear") === "1");
   const [mensaje, setMensaje] = useState("");
+  const [cobertura, setCobertura] = useState<Motorista | null>(null);
   const listado = usePaginaRemota("/api/v1/repartidores/", motoristaSchema, {
-    empresa_id: empresa,
+    empresa_id: puedeElegirEmpresa(perfil) ? "" : empresa,
     activo: params.get("activo") ?? "",
     estado_operativo: params.get("estado_operativo") ?? "",
     capacidad: params.get("capacidad") ?? "",
     en_almuerzo: params.get("en_almuerzo") ?? "",
+    pais_operacion_id: params.get("pais_operacion_id") ?? "",
+    departamento_operacion: params.get("departamento_operacion") ?? "",
+    cobertura_configurada: params.get("cobertura_configurada") ?? "",
   });
   return (
     <>
@@ -52,7 +58,10 @@ export function Motoristas() {
             {perfil?.permisos.includes("repartidor.administrar") ? (
               <button
                 className="boton primario"
-                onClick={() => setNuevo(!nuevo)}
+                onClick={() => {
+                  setCobertura(null);
+                  setNuevo(!nuevo);
+                }}
               >
                 Crear motorista
               </button>
@@ -70,7 +79,49 @@ export function Motoristas() {
           }}
         />
       )}
-      <Filtros empresa error={listado.error}>
+      {cobertura && (
+        <EditarCobertura
+          key={cobertura.id}
+          motorista={cobertura}
+          cerrar={() => setCobertura(null)}
+          guardada={() => {
+            setCobertura(null);
+            setMensaje("Cobertura de operación actualizada.");
+            listado.recargar();
+          }}
+        />
+      )}
+      <Filtros empresa={!puedeElegirEmpresa(perfil)} error={listado.error}>
+        <label htmlFor="cobertura_configurada">
+          Cobertura
+          <select
+            id="cobertura_configurada"
+            name="cobertura_configurada"
+            defaultValue={params.get("cobertura_configurada") ?? ""}
+          >
+            <option value="">Todos</option>
+            <option value="true">Configurada</option>
+            <option value="false">Departamento pendiente</option>
+          </select>
+        </label>
+        <label htmlFor="departamento_operacion">
+          Departamento
+          <input
+            id="departamento_operacion"
+            name="departamento_operacion"
+            maxLength={150}
+            defaultValue={params.get("departamento_operacion") ?? ""}
+          />
+        </label>
+        <label htmlFor="pais_operacion_id">
+          País de operación (ID)
+          <input
+            id="pais_operacion_id"
+            name="pais_operacion_id"
+            pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+            defaultValue={params.get("pais_operacion_id") ?? ""}
+          />
+        </label>
         <label htmlFor="en_almuerzo">
           Almuerzo
           <select
@@ -154,6 +205,7 @@ export function Motoristas() {
                       <th>Vehículo</th>
                       <th>Estado</th>
                       <th>Almuerzo</th>
+                      <th>Departamento de operación</th>
                       <th>Carga actual</th>
                       <th>Cupo disponible</th>
                       <th>Acciones</th>
@@ -180,6 +232,25 @@ export function Motoristas() {
                         </td>
                         <td>
                           <EstadoAlmuerzo motorista={m} />
+                        </td>
+                        <td>
+                          <Etiqueta
+                            tono={
+                              m.cobertura_configurada === false ? "ambar" : ""
+                            }
+                          >
+                            {textoCobertura(m)}
+                          </Etiqueta>
+                          {m.cobertura_configurada === false && (
+                            <small>
+                              No recibirá solicitudes nuevas hasta configurar la
+                              cobertura.
+                            </small>
+                          )}
+                          {puedeElegirEmpresa(perfil) &&
+                            m.pais_operacion_id && (
+                              <small>País (ID): {m.pais_operacion_id}</small>
+                            )}
                         </td>
                         <td>
                           <strong>
@@ -221,6 +292,21 @@ export function Motoristas() {
                         </td>
                         <td>
                           <div className="acciones-celda">
+                            {puedeAdministrarCobertura(
+                              perfil,
+                              m.empresa_id,
+                            ) && (
+                              <button
+                                className="boton texto"
+                                onClick={() => {
+                                  setNuevo(false);
+                                  setCobertura(m);
+                                }}
+                                aria-label={`Configurar departamento de ${m.usuario.nombres} ${m.usuario.apellidos}`}
+                              >
+                                Configurar departamento
+                              </button>
+                            )}
                             {perfil && puedeVerReportes(perfil) && (
                               <Link
                                 className="boton texto"

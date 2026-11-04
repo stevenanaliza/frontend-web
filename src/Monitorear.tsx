@@ -36,6 +36,8 @@ import { useAuth } from "./auth";
 import { puedeElegirEmpresa, puedeMonitorear } from "./permisos";
 import "./monitoreo.css";
 import { EstadoAlmuerzo } from "./EstadoAlmuerzo";
+import { textoCobertura } from "./cobertura";
+import { AvisosMonitoreo } from "./AvisosMonitoreo";
 import {
   coincideAlmuerzo,
   horaInicioAlmuerzo as fechaHoraServidor,
@@ -80,6 +82,7 @@ function DatosFicha({
       {m && (
         <>
           <h3>Carga, contacto y vehículo</h3>
+          <p>Departamento de operación: {textoCobertura(m)}</p>
           <EstadoAlmuerzo
             motorista={{
               en_almuerzo: registro.en_almuerzo,
@@ -351,6 +354,10 @@ function ContenidoMonitoreo() {
             ` · Última consulta: ${hora(consulta.actualizado)}`}
         </span>
       </div>
+      {consulta.visible &&
+        !(
+          consulta.error instanceof ApiError && consulta.error.cierrePendiente
+        ) && <AvisosMonitoreo actualizado={consulta.actualizado} />}
       <p className="ayuda-form monitor-explicacion">
         Los puntos muestran la última captura de la jornada vigente, también sin
         servicios o durante almuerzo. Una ubicación antigua no confirma dónde

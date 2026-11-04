@@ -2,9 +2,11 @@
 
 Repositorio `frontend-web`: panel en React, TypeScript y Vite que consume directamente el backend Django mediante JWT. La publicación contiene archivos estáticos; no requiere un servidor Node de sesiones ni cookies de autenticación del panel. Node y npm se utilizan para desarrollar, compilar y ejecutar las pruebas.
 
-El contrato oficial es [VITAGO_API_FRONTEND.md](./VITAGO_API_FRONTEND.md), actualizado a 0.46.0. El proyecto Flutter y el backend Django permanecen sin modificaciones.
+El contrato oficial es [VITAGO_API_FRONTEND.md](./VITAGO_API_FRONTEND.md), actualizado a 0.56.0. El proyecto Flutter y el backend Django permanecen sin modificaciones.
 
 ## Iniciar el proyecto
+
+Para ejecutarlo en contenedores, consultar [Docker del frontend](deploy/DOCKER.md). Hay dos archivos: `compose.yaml` para Corporate local y `compose.prod.yaml` para una imagen publicada en el servidor. No inicia ni modifica Django o PostgreSQL.
 
 Requiere Node.js 22.12 o superior y npm. Se verificó con Node.js 24.18.0.
 
@@ -23,7 +25,7 @@ VITE_API_PROXY=false
 
 La dirección es ilustrativa. Reiniciar Vite al cambiar las variables. Abrir `http://127.0.0.1:5173`. Sin URL configurada, se explica el problema y se deshabilita el acceso; no hay datos ficticios para ocultar errores.
 
-Para el backend local existente puede conservarse `VITE_API_PROXY=true`: Vite reenvía las peticiones durante `npm run dev` para facilitar el desarrollo sin CORS. Este proxy no almacena sesiones, no se compila y no se utiliza en Vercel. Con `false`, el navegador consulta Django directamente también en desarrollo.
+Para el backend local existente puede conservarse `VITE_API_PROXY=true`: Vite reenvía las peticiones durante `npm run dev` para facilitar el desarrollo sin CORS. Compose local también activa ese flag al compilar y utiliza Nginx para reenviar la API. Ninguno de esos proxies almacena sesiones. En Vercel se mantiene `false`, para consultar directamente Django.
 
 ## Publicar en Vercel
 
@@ -40,22 +42,24 @@ Ver [deploy/README.md](./deploy/README.md) para CORS, configuración y comprobac
 
 ## Alcance implementado
 
-| Módulo                | Funciones                                                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Acceso                | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                    |
-| Resúmenes diarios     | Fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas                                 |
-| Solicitudes           | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial      |
-| Operaciones           | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                   |
-| Evidencias            | Metadatos e imágenes privadas solicitadas con Bearer y object URLs temporales                                     |
-| Motoristas            | Directorio, carga actual y cupo individual efectivo; alta de perfil y motocicleta                                 |
-| Límites de motoristas | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                  |
-| Usuarios              | Alta, detalle, edición, catálogo de roles delegables, asignación/revocación y contraseñas                         |
-| Sucursales            | Directorio y alta con ubicación aprobada de la empresa                                                            |
-| Administración        | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                              |
-| Empresas              | Consulta de datos y contacto; accesos a sucursales, ubicaciones y flota de cada empresa                           |
-| Ubicaciones           | Directorio, registro manual con país de la empresa, coordenadas y aprobación del uso como origen o destino        |
-| Vehículos             | Directorio y alta independiente de motocicletas con estado inicial                                                |
-| Mi cuenta             | Datos, contraseña propia cuando el restablecimiento administrativo está autorizado y cierre de todas las sesiones |
+| Módulo                | Funciones                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Acceso                | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                      |
+| Resúmenes diarios     | Fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas                                   |
+| Reportes descargables | Excel/PDF con fechas y filtros propios, nombre del servidor, Bearer y alcance administrativo completo               |
+| Desvíos y avisos      | Notificaciones propias en Monitorear, lectura, paginación y enlace seguro a la solicitud; sin inferir desvío activo |
+| Solicitudes           | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial        |
+| Operaciones           | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                     |
+| Evidencias            | Metadatos e imágenes privadas solicitadas con Bearer y object URLs temporales                                       |
+| Motoristas            | Directorio, carga y cupos; alta de perfil y motocicleta; configuración y filtros del departamento fijo de operación |
+| Límites de motoristas | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                    |
+| Usuarios              | Alta, detalle, edición, catálogo de roles delegables, asignación/revocación y contraseñas                           |
+| Sucursales            | Directorio y alta con ubicación aprobada de la empresa                                                              |
+| Administración        | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                                |
+| Empresas              | Consulta de datos y contacto; accesos a sucursales, ubicaciones y flota de cada empresa                             |
+| Ubicaciones           | Directorio, registro manual con país de la empresa, coordenadas y aprobación del uso como origen o destino          |
+| Vehículos             | Directorio y alta independiente de motocicletas con estado inicial                                                  |
+| Mi cuenta             | Datos, contraseña propia cuando el restablecimiento administrativo está autorizado y cierre de todas las sesiones   |
 
 Las rutas y acciones se protegen por permisos. Los solicitantes y motoristas sin permisos administrativos no pueden entrar. Los reportes requieren conjuntamente `repartidor.ver`, `reporte.ver`, `solicitud.ver`, `jornada.ver` y `evidencia.ver`. Django decide siempre la autorización y el alcance definitivos.
 
@@ -153,6 +157,8 @@ Remove-Item Env:VITAGO_MAPA_REAL
 Esta comprobación requiere clave local y referente autorizado. Deshabilita trazas y capturas automáticas para no guardar URLs con la clave. Ninguna prueba modifica la base operativa.
 
 ## Verificación
+
+La [auditoría web del 3 de noviembre](deploy/AUDITORIA_WEB.md) registra mediciones antes/después con las skills de rendimiento y accesibilidad: carga de pantallas por demanda, marca optimizada, compresión de assets, mejoras de fuentes y correcciones accesibles. Las cifras son de laboratorio local, separadas de la experiencia de usuarios reales.
 
 ```powershell
 npm test

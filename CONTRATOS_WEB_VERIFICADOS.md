@@ -59,9 +59,9 @@ La entrega del 30 de octubre confirma la aplicación externa de `jornadas.0004_h
 
 ## Publicación estática
 
-La salida es `dist/`, servida por Vercel. Node se utiliza como herramienta de compilación y pruebas, sin proceso del panel en producción. Los errores de CORS solo pueden corregirse autorizando el origen del panel en el backend; el frontend no agrega permisos CORS ficticios.
+La salida es `dist/`, servida por Vercel o Nginx en Docker. Node se utiliza como herramienta de compilación y pruebas, sin proceso del panel en producción. En la conexión directa, Django debe autorizar el origen del panel. El frontend no agrega permisos CORS ficticios.
 
-El proxy opcional de Vite funciona únicamente durante el desarrollo local. Reenvía peticiones y no gestiona sesiones. La configuración publicada siempre consulta directamente Django.
+Vite ofrece un proxy durante desarrollo. Compose local usa Nginx para reenviar `/api/v1/` a Corporate8001 conservando Bearer, sin cookies ni gestión propia de sesiones. Vercel y la imagen predeterminada de producción consultan directamente Django. La configuración local se documenta en deploy/DOCKER.md.
 
 ## Tubos/frascos y recuperación · 0.43.0–0.44.0 · 2026-10-30
 
@@ -105,3 +105,60 @@ Se sincroniza el contrato con el adjunto del 31 de octubre. Frente al documento 
 - Object URLs efímeros: liberación al cerrar, cambiar página, cambiar solicitud o desmontar la vista. La selección solo se muestra si pertenece a los resultados actuales y el servidor indica disponibilidad.
 
 El adjunto deja pendientes publicación de 0.46 en Render y verificación/recuperación de seis originales externos; no se afirman recuperados. No se ejecutan migraciones, importaciones, purgas ni comprobaciones contra la API/base real desde la web.
+
+## Reportes descargables y avisos · 0.47.0–0.50.0 · 2026-11-03
+
+Se sincroniza la copia del contrato con el adjunto completo 0.50.0. El endpoint público salud/disponibilidad de 0.47 es opcional para diagnóstico; no se incorpora como requisito de login. Las notas 0.48/0.49 describen el Docker del backend y no sustituyen los dos Compose del frontend ni cambian su empresa, JWT o URL.
+
+- Resúmenes añade un formulario independiente de descarga mediante GET /api/v1/reportes/motoristas/descargar/, formato xlsx o pdf, fechas opcionales, motorista y activo opcional. Omitir activo incluye inactivos; omitir fechas delega el día al servidor. No se envían paginación ni zona/hora del navegador y no se reconstruye el reporte con filas de la tabla.
+- Se requieren los cinco permisos de reporte existentes y alcance administrativo suficiente. Corporate conserva su empresa del perfil, sin selector de empresa; el operador global Network omite empresa_id para la flota compartida. El alcance de sucursal no ofrece exportar el historial completo. Los permisos efectivos y cada resultado los autoriza Django.
+- La respuesta es binaria, con Bearer y Accept del formato elegido. Se valida MIME, se conserva el nombre expuesto mediante Content-Disposition (incluido UTF-8), se eliminan rutas/caracteres de nombre inseguros y se utiliza un nombre seguro si falta el encabezado. PDF/Excel no pasan por JSON ni se generan con datos locales. Los errores 400/403/404/503 sí se procesan como JSON, conservando campos y sesión; GET puede renovar una vez ante 401. No se descargan errores como archivos.
+- El formulario conserva filtros tras errores, respeta Retry-After del cierre pendiente, impide descargas simultáneas y cancela al salir. Los object URLs se liberan al reemplazar, al desmontar o después de iniciar la descarga.
+- Monitorear consulta en paralelo las notificaciones propias y su conteo, paginadas, sin filtro de otras cuentas. Reemplaza resultados al actualizar, abrir avisos, volver a la pestaña o recuperar red; el ciclo automático sigue la actualización del monitoreo. Deduplica por ID. Marcar leído usa el POST oficial sin cuerpo ni reintento automático. Un 404 retira el aviso mediante una consulta nueva.
+- Se reconoce DESVIACION_RUTA en avisos y en el historial de solicitudes. Los enlaces se limitan a la ruta interna que corresponde a solicitud_id; no se abren enlaces profundos móviles ni rutas externas. Se conserva el offset de la fecha enviada.
+- El listado administrativo de notificaciones no expone finalizada_en ni un estado de desvío vigente. La web muestra «Desvío reportado» y explica esa limitación; marcar leído no significa regreso a la ruta. No se calcula desviación con coordenadas del mapa ni se consulta mi-ruta, configuración GPS o recepción de registros, reservados al motorista. No se agregan trazados, APIs Google, FCM ni comparación histórica de kilómetros.
+
+La entrega menciona migraciones y publicación del backend 0.50; no se ejecutan desde el frontend. Las comprobaciones de esta adaptación usan API/Maps simulados y archivos ilustrativos, sin exportar información operativa ni autenticar una cuenta real. Publicar el backend en Render y verificar los formatos reales allí corresponde a su despliegue.
+
+## Departamento fijo de operación · 0.51.0 · 2026-11-03
+
+Se sincroniza íntegramente el contrato adjunto 0.51.0. El DTO de motorista conserva país, departamento y cobertura configurada. Se admiten respuestas anteriores sin esos campos, mostrándolas como información desconocida; no se confunden con perfiles pendientes ni se habilitan como candidatos.
+
+- `GET /api/v1/repartidores/departamentos/`: sugerencias opcionales de orígenes autorizados. Corporate envía su empresa del perfil sin mostrar su ID; Network global omite empresa. Se permite departamento manual y se acepta una lista vacía, sin geocodificación ni catálogo nacional inventado.
+- `PATCH /api/v1/repartidores/{id}/cobertura/`: departamento y motivo; Network añade país explícito, Corporate lo delega a su empresa. Se valida longitud y se comprueba identidad/empresa de la respuesta completa antes de anunciar éxito. Se refresca el directorio y se invalidan consultas de motoristas.
+- Perfiles con servicios activos: se informa el bloqueo antes de mostrar el formulario. También se conserva el formulario ante el 400 del servidor si el estado cambió después de abrirlo. Errores por campo o 403/404 permanecen errores de API, sin reintentos automáticos de escritura.
+- Listado: filtros de país, departamento y cobertura, manteniendo paginación y alcance. El directorio señala perfiles pendientes; Monitorear muestra el departamento solo desde el objeto completo de motorista.
+- Alta: cobertura opcional, con advertencia expresa cuando queda pendiente; usuarios/vehículos Corporate de la misma empresa o flota Network global con empresa null. No se alteran límites o estados para habilitar artificialmente al motorista.
+- Candidatos de asignación y reasignación: `GET /api/v1/repartidores/disponibles/?solicitud_id={id}`, más paginación. No se envían cantidades o empresa para reemplazar la selección del backend. Se conserva su orden; 200 vacío, 403 y 404 no provocan consultas de una flota alternativa. El servidor vuelve a validar la asignación.
+
+La migración `repartidores.0005_cobertura_departamento` y la publicación del backend 0.51 en Render corresponden al backend y no se ejecutan aquí. No se deduce cobertura del GPS, no se modifican servicios asignados ni se añaden llamadas a Google.
+
+## Legibilidad de reportes · 0.52.0 · 2026-11-04
+
+Se sincroniza el contrato adjunto completo 0.52.0. Conserva endpoint, filtros, permisos, MIME, nombre y descarga binaria mediante Bearer. El ajuste de altura/columnas de Excel y los encabezados/fuentes Unicode de PDF pertenecen al generador del backend; el frontend conserva intactos los bytes del archivo.
+
+Ante `400` con `formato` como cadena se muestra el mensaje íntegro, incluida la recomendación de PDF. El selector mantiene su nombre accesible «Formato», enlaza el mensaje mediante aria-describedby y expone aria-invalid. El enlace del resumen de errores enfoca ese selector. El administrador puede elegir PDF y volver a descargar con las mismas fechas, motorista, estado y empresa autorizada. No se cambia de formato ni se inicia otra descarga automáticamente.
+
+Dos pruebas de navegador reproducen exactamente los errores del contrato: altura máxima y 32767 caracteres por celda. Verifican ausencia de archivo ante 400, selección por teclado, conservación de todos los filtros y Bearer, bytes/nombre de la respuesta PDF y retirada del error al completar la descarga. API y archivos ilustrativos: no se afirma haber verificado la maquetación del generador ni el despliegue en Render.
+
+## Rendimiento interno del backend · 0.53.0 · 2026-11-04
+
+Se sincroniza el contrato adjunto 0.53.0. Esta versión optimiza consultas y generación de Excel/PDF dentro de Django, sin cambiar endpoints, modelos, JSON, permisos, filtros, fechas, límites, MIME o nombres de archivo. Por ello el frontend conserva exactamente sus llamadas y componentes actuales.
+
+Las cifras de rendimiento pertenecen a mediciones locales del backend con datos ficticios; no se presentan como tiempos garantizados de la web ni se replican en el navegador. El frontend sigue tratando las descargas como bytes privados con Bearer, `Cache-Control: no-store, private` en la respuesta del backend y los controles verificados en 0.52. Para obtener la mejora en el servicio público debe desplegarse el backend 0.53 en Render.
+
+## Consultas y captura GPS cercana · 0.54.0–0.55.0 · 2026-11-04
+
+Se sincroniza el contrato adjunto completo. La versión 0.54 optimiza consultas internas de Django sin cambiar endpoints, JSON, permisos, filtros o reglas; el frontend web conserva sus llamadas.
+
+La versión 0.55 añade `captura_cercana` a la configuración GPS y a `mi-ruta`, pero el contrato asigna su consumo expresamente a Flutter: frecuencia del GPS Android, cola de puntos, respuesta 201 y apertura inmediata de evidencia. El panel administrativo no captura ni envía la ubicación del teléfono del motorista y no consume esos endpoints operativos. Por la restricción del proyecto no se modifica el móvil ni se replica esa lógica en la web.
+
+La sección Monitorear continúa leyendo únicamente los endpoints administrativos autorizados, mostrando posiciones confirmadas por el backend. No calcula llegadas, no altera frecuencias, no abre evidencias operativas y no deduce el objetivo desde el mapa. El backend 0.55 y la integración Flutter deben publicarse por separado para cambiar la experiencia del motorista.
+
+## Rendimiento GPS y fotografías · 0.56.0 · 2026-11-04
+
+Se sincroniza el contrato 0.56. Las optimizaciones se ejecutan dentro de Django al reintentar asignaciones por GPS y preparar imágenes Base64. Se conservan endpoints, permisos, JSON, fechas, estados, bytes, retención y límites; la web no requiere nuevas llamadas ni modelos.
+
+El panel continúa descargando evidencias privadas en formato binario con Bearer y object URLs temporales. No convierte fotografías a Base64, no participa en los bloqueos transaccionales y no infiere mejoras de latencia a partir de las mediciones sintéticas del backend. Monitorear conserva posiciones y disponibilidad proporcionadas por la API administrativa.
+
+La captura cercana de 0.55 sigue pendiente en Flutter y no se implementa en este proyecto web. Render necesita publicar el backend 0.56 para obtener estas optimizaciones.

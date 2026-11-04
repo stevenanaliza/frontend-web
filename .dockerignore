@@ -1,0 +1,29 @@
+# Lista de inclusión: solo fuentes, dependencias declaradas y configuración Docker.
+**
+!Dockerfile
+!.dockerignore
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!vitest.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!tests/
+!tests/**
+!VITAGO_API_FRONTEND.md
+!docker/
+!docker/**
+
+# Exclusiones finales, incluso dentro de directorios incluidos.
+**/.env
+**/.env.*
+**/.git
+**/.git/**
+**/node_modules
+**/node_modules/**
+**/*.pem
+**/*.key

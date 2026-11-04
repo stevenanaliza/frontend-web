@@ -44,6 +44,7 @@ export function Formulario({
   cancelar,
   textoGuardar = "Guardar",
   aviso,
+  camposIds,
 }: {
   titulo: string;
   children: ReactNode;
@@ -52,6 +53,7 @@ export function Formulario({
   cancelar?: () => void;
   textoGuardar?: string;
   aviso?: ReactNode;
+  camposIds?: Record<string, string>;
 }) {
   const espera = useEsperaReintento(operacion.error);
   function guardar(event: FormEvent<HTMLFormElement>) {
@@ -66,7 +68,7 @@ export function Formulario({
         <h2>{titulo}</h2>
       </div>
       <form onSubmit={guardar}>
-        <ErroresFormulario error={operacion.error} />
+        <ErroresFormulario error={operacion.error} camposIds={camposIds} />
         {aviso}
         <fieldset className="campos-operacion" disabled={operacion.ocupado}>
           {children}

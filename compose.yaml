@@ -1,0 +1,25 @@
+name: vitago-web
+services:
+  web:
+    image: vitago-web:local
+    build:
+      context: .
+      target: produccion
+      args:
+        # Corporate local; el navegador usa el proxy de Nginx del mismo origen.
+        VITE_API_URL: http://127.0.0.1:8001
+        VITE_API_PROXY: "true"
+        VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
+        VITE_GOOGLE_MAPS_MAP_ID: ${VITE_GOOGLE_MAPS_MAP_ID:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    volumes:
+      - ./docker/nginx.corporate-local.conf:/etc/nginx/vitago-local/corporate.conf:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

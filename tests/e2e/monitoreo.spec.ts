@@ -106,7 +106,9 @@ test("un fallo de GPS oculta el punto y suspende la actualización automática",
   control.errorGps = 500;
   await page.getByRole("button", { name: "Actualizar", exact: true }).click();
   await expect(page.locator("gmp-marcador-prueba")).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("pausada por un error");
+  await expect(page.locator(".monitor-actualizacion")).toContainText(
+    "pausada por un error",
+  );
   const cantidad = peticiones.length;
   await page.clock.fastForward(30_000);
   expect(peticiones).toHaveLength(cantidad);

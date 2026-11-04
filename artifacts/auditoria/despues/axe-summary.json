@@ -1,0 +1,44 @@
+[
+  {
+    "width": 375,
+    "path": "/administracion",
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "width": 375,
+    "path": "/resumenes",
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ]
+  },
+  {
+    "width": 375,
+    "path": "/resumenes:error400",
+    "violations": []
+  },
+  {
+    "width": 1440,
+    "path": "/administracion",
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "width": 1440,
+    "path": "/resumenes",
+    "version": "4.14.0",
+    "violations": [],
+    "incomplete": [
+      "color-contrast"
+    ]
+  },
+  {
+    "width": 1440,
+    "path": "/resumenes:error400",
+    "violations": []
+  }
+]

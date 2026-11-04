@@ -174,3 +174,109 @@ El visor descarga un binario con Bearer y libera su object URL al cerrar, cambia
 Pruebas con API e imágenes ilustrativas, sin Render ni Google real. Cambios locales del frontend web, sin Git, publicación, cambios de backend, móvil, entornos o credenciales. Según el adjunto, las migraciones están aplicadas y la publicación del código 0.46 y la recuperación/verificación de seis originales externos siguen fuera de este trabajo.
 
 Validación final: **84 pruebas unitarias y 15 escenarios de navegador aprobados**, con compilación TypeScript/Vite y formato correctos. Se verifican FormData/Bearer, HTTP 410 sin renovación o pérdida del JWT, fechas opcionales, ausencia de Base64 en DTO, reloj adelantado, 404/410 sin reintentos, 403 diferenciado, liberación de object URLs y regresión administrativa. Capturas de 320/820/1440 píxeles en `artifacts/retencion/`; se inspeccionó escritorio y se comprobó ausencia de desbordamiento en todos los anchos. Se actualizó la muestra visual de retención para que sus fechas de captura, vencimiento y eliminación sean coherentes y se volvió a comprobar ese escenario. Aviso no bloqueante de Vite por tamaño del chunk principal, conservado sin cambiar el límite de compilación.
+
+## Docker del frontend web · 2026-11-02
+
+Se adaptó la guía adjunta al frontend React/Vite: compilación con Node y servicio estático con Nginx sin privilegios. El Dockerfile separa desarrollo, pruebas y producción; las bases se fijan por digest y la instalación usa el lockfile sin scripts de terceros. El contexto excluye entornos, credenciales, dependencias locales y configuración del agente. La imagen final recibe únicamente la compilación y Nginx.
+
+Se añadieron Compose independientes para compilación local, desarrollo con recarga, pruebas aisladas e imagen de producción ya publicada. Producción usa puerto interno 8080, publicación en loopback, archivos de solo lectura, temporales en /tmp, capacidades retiradas y healthcheck HTTP. Las rutas SPA funcionan al abrirlas directamente; assets ausentes y rutas /api/ devuelven 404. Se conservan los encabezados de Vercel y la API sigue siendo Django con JWT directo desde el navegador.
+
+Se construyeron las tres imágenes en Docker Desktop Linux. Nginx arrancó saludable con UID 101 y configuración válida; se verificó la ausencia de Node, fuentes y archivos de entorno en el contenido servido. La comprobación HTTP aprobó rutas, salud, JS/CSS, MIME, caché, encabezados y 404. Aprobaron **84 pruebas unitarias dentro de Docker** y también localmente. Chrome comprobó React, redirección de rutas protegidas, configuración y ausencia de desbordamiento a 375 × 812 tanto en Nginx como en Vite. Los cuatro archivos Compose y el formato se validaron.
+
+La verificación usó la URL pública Corporate y clave de Maps vacía; el navegador bloqueó las solicitudes externas. No se comprobó login real, datos de Render ni Google Maps real. No se modificaron backend, móvil, variables de entorno o credenciales, ni se ejecutaron operaciones Git. Buildx se ejecutó con recopilación de información Git desactivada. No hubo publicación en Vercel ni en registros de imágenes. Los contenedores y redes temporales se retiraron después de verificar; las imágenes locales se conservaron. Instrucciones completas en [deploy/DOCKER.md](./deploy/DOCKER.md).
+
+## Conexión con Corporate local desde Docker · 2026-11-02
+
+Se confirmó el fallo en la frontera navegador/API: Corporate responde en 127.0.0.1:8001, pero el preflight del login no autoriza el origen 127.0.0.1:8080. La salud de Nginx no comprobaba esa conexión. No se modificó CORS ni ningún archivo o contenedor del backend.
+
+Se añadió compose.local.yaml como complemento del Compose base. Compila el cliente con VITE_API_PROXY=true y conserva Corporate local como identidad de sesión. Nginx reenvía exclusivamente /api/v1/ a host.docker.internal:8001, preserva Bearer, cuerpo, parámetros, Date y Retry-After, retira cookies y no reintenta escrituras. Los encabezados que establece el frontend se emiten una sola vez. La conexión directa de Vercel y el modo predeterminado permanecen disponibles; el flag de proxy tiene valor false por defecto en Docker. No se cambiaron archivos .env reales.
+
+El frontend quedó iniciado y saludable en http://127.0.0.1:8080 con el complemento local. Nginx pasó la validación; aprobaron 84 pruebas unitarias y la comprobación HTTP del modo local. Esta última confirma perfil sin JWT con 401 y login vacío con 400 JSON. Chrome verificó el recorrido del formulario real hacia la API del mismo origen y la respuesta de validación de Corporate sin errores de red/CORS; el payload se vació antes de enviarlo y no se usaron credenciales reales. No se afirma haber autenticado una cuenta ni validado sus permisos. Se documentó el arranque y la comprobación en deploy/DOCKER.md. Sin operaciones Git, cambios de backend/móvil ni publicación externa.
+
+## Compose simplificado · 2026-11-03
+
+Se redujeron los cinco archivos Compose a dos: compose.yaml para Corporate local y compose.prod.yaml para ejecutar una imagen publicada en el servidor. El Compose local integra la configuración antes repartida entre el archivo base y compose.local.yaml: API 127.0.0.1:8001, proxy del mismo origen y montaje de Nginx de solo lectura. Se retiraron compose.local.yaml, compose.dev.yaml y compose.test.yaml. Desarrollo y pruebas siguen disponibles con los scripts npm y los targets existentes del Dockerfile; se documentó también la ejecución de pruebas en Linux sin un Compose adicional.
+
+Se actualizaron README.md, deploy/DOCKER.md y el comentario del ejemplo de entorno. Los dos Compose pasan config --quiet. El frontend existente se comprobó con el Compose local único, sin necesidad de reconstruir: continúa saludable en 127.0.0.1:8080, nginx -t correcto y comprobación HTTP local aprobada, incluidos perfil sin JWT (401) y login vacío (400 JSON). No se realizó login con credenciales reales, despliegue de producción, publicación de imágenes, cambios de backend/móvil, modificación de entornos reales ni operaciones Git.
+
+## Reportes Excel/PDF y avisos de desvío · contrato 0.50.0 · 2026-11-03
+
+Se incorporó el adjunto completo 0.50.0, incluidas las notas 0.47–0.49 de Docker/disponibilidad del backend. No se ejecutaron sus scripts, migraciones o cambios de base. Se conservaron los dos Compose del frontend y la conexión local a Corporate8001.
+
+Resúmenes diarios incorpora descarga administrativa en Excel o PDF mediante el endpoint oficial, con fechas, motorista y perfil activo opcionales. Se delega el día por defecto al servidor y no se envía paginación ni se genera el archivo con las filas de la tabla. Corporate conserva su empresa del perfil sin mostrar un selector; el operador global de Network omite empresa_id. La descarga exige los cinco permisos de reporte y alcance administrativo completo. El backend sigue autorizando los resultados.
+
+El cliente usa Bearer y Accept según formato, valida el MIME y conserva el nombre expuesto por Content-Disposition, incluido UTF-8, con saneamiento de rutas y nombre alternativo si falta. Los errores JSON permanecen visibles por campo y no se convierten en archivos ni errores de conexión. Se conserva el comportamiento JWT de renovación de GET y de 503 temporal. El formulario conserva filtros, bloquea concurrencia, cancela al salir y libera object URLs.
+
+Monitorear añade avisos propios del día, paginados y actualizados junto con el monitoreo, al abrir la lista y al recuperar foco/red. Se reemplaza la página, se deduplica por ID y se permite marcar leído mediante el POST oficial, sin reintentos automáticos. Un 404 de aviso vencido provoca lectura nueva para retirarlo. Los enlaces solo apuntan a la solicitud interna correspondiente y requieren permiso para consultarla. DESVIACION_RUTA también se identifica en el historial de solicitudes.
+
+No se infiere desvío activo desde una notificación: ese listado no proporciona finalizada_en. Se presenta «Desvío reportado» con esa aclaración; leer un aviso no afirma que el motorista regresó. No se añaden trazados, cálculo de desvíos en el navegador, llamadas a APIs Google ni consultas de endpoints GPS/mi-ruta del motorista. La comparación histórica de kilómetros con Google continúa pendiente según el contrato.
+
+Validación: **93 pruebas unitarias y 47 escenarios distintos de navegador aprobados** entre reportes, avisos, monitoreo, resúmenes, alcance de empresa, jornada y retención de evidencias. Se corrigieron selectores de estado ambiguos al añadir el contador de avisos y el fixture de descarga expone Content-Disposition como exige el contrato. Se verificaron bytes/nombres de Excel/PDF, filtros, permisos, JSON 400/403, cancelación y liberación de object URLs, aviso vencido, enlaces seguros y ausencia de desbordamiento a 320/820/1440 píxeles. Capturas en artifacts/reportes/, inspeccionadas en móvil y escritorio; la captura final de avisos espera que termine de cargar el mapa simulado. La comprobación opcional de Maps real no se ejecutó. API y archivos ilustrativos, sin exportar datos operativos ni autenticar cuentas reales.
+
+Compilación TypeScript/Vite y formato correctos; se conserva el aviso no bloqueante del chunk principal de aproximadamente 512 kB. Se reconstruyó solo el frontend Docker local y quedó saludable en http://127.0.0.1:8080. La comprobación HTTP local aprobó Nginx/SPA/assets/encabezados y las respuestas 401/400 sin credenciales. Sin operaciones Git, cambios de backend/móvil, modificaciones de entornos reales o publicación externa. Render requiere publicar el backend 0.50 y verificar allí las nuevas funciones por separado.
+
+## Primera auditoría con skills de calidad y rendimiento · 2026-11-03
+
+Se aplicaron web-quality-audit, performance, accessibility y best-practices, además de las guías de React y el sistema visual existente. La auditoría se realizó contra el frontend Docker local, con API ilustrativa interceptada para las pantallas autenticadas. El informe completo, condiciones y pendientes están en [deploy/AUDITORIA_WEB.md](./deploy/AUDITORIA_WEB.md).
+
+Lighthouse 13.6.0 registró tres cargas frías móviles antes y tres después, con Chrome 156, 375 × 812, CPU ×4 y red simulada de aproximadamente 1,6 Mbit/s. Medianas: transferencia total del login de 1,80 MB a 207 kB (88,5 % menos), LCP de 1,89 s a 1,54 s, CLS de 0,0179 a 0 y rendimiento de 93 a 95. Accesibilidad y buenas prácticas del login se mantuvieron en 100. Son resultados locales de laboratorio; no son datos CrUX/RUM ni una prueba de mejora de INP real.
+
+Se creó una copia WebP de la marca a 192 × 192 (8814 bytes) a partir del PNG original de 1 186 868 bytes, conservando este último. Vite genera su URL con hash. Las pantallas administrativas pasan a React.lazy con Suspense y límite de errores recuperable; no se difieren los permisos o la validación JWT. El JavaScript inicial descomprimido queda en aproximadamente 395 kB y desaparece el aviso de chunk >500 kB. Se movió la carga de fuentes a HTML con preconexiones y se activó gzip solo para assets JS/CSS de Nginx, validando Vary y el contenido.
+
+Axe 4.14.0 detectó contraste insuficiente en el pie y el contexto de Resúmenes. Ambos usan ahora el color secundario del sistema visual. Login y el formulario de reportes solo enlazan descripciones de error existentes y exponen aria-invalid cuando corresponde. Administración y Resúmenes se verificaron a 375 y 1440 px, incluyendo un 400: sin violaciones automáticas tras las correcciones. Los nodos recortados de tablas con scroll conservan revisión manual pendiente de contraste; no se declara conformidad WCAG completa. Escape cierra el menú y restaura el foco.
+
+Compilación, 93 pruebas unitarias y 10 escenarios distintos de navegador aprobados. Entre ellos hay recorridos de 17 pantallas a 375 y 1440 px, navegación táctil/teclado, descarga y cancelación de reportes, filtros/errores y recuperación ante fallo de carga de un módulo. npm audit --omit=dev informó cero vulnerabilidades conocidas en dependencias de producción. El frontend Docker quedó reconstruido y saludable; su comprobación HTTP valida compresión, SPA/assets/encabezados y conexión sin credenciales a Corporate mediante 401/400.
+
+Las herramientas Lighthouse y axe se instalaron temporalmente fuera del proyecto, sin nuevos paquetes de producción o cambios del lockfile. No se publicaron cambios en Vercel, no se ejecutaron operaciones Git y no se tocaron backend, móvil, archivos .env reales ni credenciales. Los documentos PDF/Excel del backend no se rediseñaron. Pendientes: evaluar fuentes alojadas localmente, revisar JS común adicional y medir rutas/INP con usuarios o una cuenta de prueba autorizada. Las evidencias de laboratorio y capturas están en artifacts/auditoria/.
+
+## Cobertura administrativa por departamento · contrato 0.51.0 · 2026-11-03
+
+Motoristas incorpora el departamento fijo de operación, la identificación de perfiles pendientes y filtros de país/departamento/cobertura. La configuración administrativa usa el endpoint dedicado y exige motivo. Corporate obtiene el país de su empresa; Network global lo introduce explícitamente. Las sugerencias proceden del backend y permiten entrada manual. La cobertura no sustituye a la disponibilidad calculada por Django.
+
+La edición se bloquea si hay servicios activos; un rechazo posterior del servidor conserva los campos para revisarlos. Una respuesta con otro motorista o empresa se considera incumplimiento de contrato. La creación permite preparar un perfil sin cobertura con aviso visible o configurarla desde el alta. Se adaptaron los selectores de usuario y motocicleta a la flota global de Network, conservando el aislamiento de Corporate.
+
+Asignar y reasignar consultan candidatos mediante solicitud_id, sin cantidades manuales ni filtro de empresa que excluya la flota Network. La selección exige cobertura informada y disponibilidad; no determina territorio mediante GPS ni reordena candidatos. No se amplían las consultas ante 403/404 o ausencia de candidatos. Monitorear muestra el departamento desde el detalle completo del motorista, sin cambiar el mapa o el seguimiento.
+
+Se aplicaron las comprobaciones de React y del sistema visual existente. Los campos nuevos tienen IDs separados de los filtros y enlaces de error accesibles. Compilación TypeScript/Vite y formato correctos; 98 pruebas unitarias aprobadas. La carga inicial conserva aproximadamente 395 kB de JavaScript descomprimido, sin aviso de chunk mayor de 500 kB. Capturas del formulario a 320/820/1440 px en artifacts/cobertura/, sin desbordamiento de página ni IDs duplicados; se inspeccionaron visualmente móvil y escritorio.
+
+Aprobaron 43 escenarios distintos de navegador: 18 de cobertura, 10 de gestión, 8 de almuerzos y 7 de monitoreo. Comprueban filtros remotos, payloads Corporate/Network, alcance de sucursal, alta pendiente/configurada, bloqueo por servicios activos, errores 400/403, identidad incorrecta de respuesta, compatibilidad de lectura con DTO anteriores y candidatos vacíos/403/404 sin alternativa global. Se conserva el recorrido de asignar/corregir/cancelar y los módulos de almuerzo y seguimiento con datos simulados.
+
+El frontend Docker local quedó reconstruido y saludable en http://127.0.0.1:8080. La comprobación HTTP aprobó salud, SPA/assets, caché/compresión, encabezados y conexión Corporate sin credenciales mediante perfil 401 y login vacío 400. Las pruebas funcionales emplean API y Maps simulados; no verifican que el backend operativo ya tenga la migración o los endpoints nuevos. El contrato local coincide con el adjunto salvo terminadores de línea. Sin operaciones Git, cambios de backend/móvil, archivos de entorno reales, datos operativos o publicación externa.
+
+## Reportes legibles y alternativa PDF · contrato 0.52.0 · 2026-11-04
+
+Se incorporó íntegramente el adjunto 0.52.0. Las mejoras de altura/columnas Excel, títulos repetidos y fuentes Unicode PDF son responsabilidad del generador del backend. No se modificaron esos documentos ni se añadieron dependencias para regenerarlos en el navegador. Los bytes y nombres descargados se conservan.
+
+El error 400 de formato ya era visible y el selector permitía elegir PDF con los mismos filtros. Se completó su asociación accesible: nombre estable «Formato», descripción del error existente y aria-invalid. Las pruebas detectaron que incluir el mensaje dentro del label cambiaba su nombre accesible; aria-labelledby lo mantiene estable sin ocultar la descripción. El enlace del resumen enfoca el selector, que puede operarse por teclado.
+
+Compilación TypeScript/Vite, formato, 98 pruebas unitarias y 9 escenarios de descarga aprobados. Los dos casos nuevos usan exactamente los mensajes de altura máxima y 32767 caracteres del contrato: no descargan el JSON ni reintentan, conservan fechas/motorista/estado/empresa y permiten elegir PDF explícitamente, comprobando Bearer, bytes y nombre. Se conserva el control de permisos, MIME, cancelación y ancho a 320/820/1440 px.
+
+La skill accessibility guio la comprobación puntual del formulario con error. Axe 4.14.0 no encontró violaciones ni comprobaciones incompletas en ese formulario a 320 y 1440 px; no representa una auditoría WCAG completa del sitio. Árboles de accesibilidad, resultados y capturas en artifacts/reportes-052/. Se inspeccionó la captura móvil del mensaje completo.
+
+Frontend Docker reconstruido y saludable en http://127.0.0.1:8080; comprobación HTTP local aprobada para salud, SPA/assets, caché/compresión, encabezados y respuestas Corporate 401/400 sin credenciales. Las pruebas de descarga usan API y archivos ilustrativos; la maquetación real y las fuentes del generador no se validaron aquí. Render requiere publicar el backend 0.52 para servir los archivos mejorados. Sin operaciones Git, cambios de backend/móvil, entornos reales, credenciales o publicación externa.
+
+## Optimización interna del backend · contrato 0.53.0 · 2026-11-04
+
+Se comparó el adjunto completo con 0.52. La única diferencia contractual es la documentación de optimizaciones internas en permisos, consultas y generación de Excel/PDF. El propio contrato indica que el frontend no debe cambiar modelos, filtros o llamadas. Se actualizan la copia oficial y las referencias de versión, sin modificar React, la API cliente, Docker o dependencias.
+
+Aprobaron como regresión la compilación, las 98 pruebas unitarias y los nueve escenarios de descarga existentes. Estos cubren Excel/PDF, errores de formato, conservación de filtros, permisos Corporate/Network, MIME, Bearer, cancelación, object URLs y diseño responsive. No se realizan benchmarks del backend desde la web ni se atribuyen al navegador las cifras publicadas por 0.53.
+
+No se reconstruye la imagen Docker porque el código servido al navegador y su configuración no cambiaron. Render debe publicar el backend 0.53 para aplicar las mejoras de rendimiento. Sin operaciones Git, cambios de backend/móvil, credenciales, datos operativos o publicación externa.
+
+## Consultas optimizadas y captura GPS cercana · contrato 0.54.0–0.55.0 · 2026-11-04
+
+El adjunto incorpora dos versiones. 0.54 reduce consultas del backend sin modificar endpoints, JSON, permisos o reglas; no exige cambios del frontend. 0.55 publica la política de captura cercana en endpoints del motorista y requiere implementación en Flutter para cambiar frecuencia, procesar `llegadas_detectadas` y abrir evidencia. El frontend administrativo no usa esos endpoints ni controla el GPS del dispositivo.
+
+Se actualizan la copia contractual y las referencias de versión. No se modifica React, API cliente, mapas, Docker o dependencias. Monitorear conserva su función administrativa: presenta posiciones recibidas y datos de motorista sin calcular llegada o elegir una parada.
+
+Aprobaron como regresión la compilación, 98 pruebas unitarias y 20 escenarios de navegador: seis de evidencias, siete de monitoreo y siete de sesión. La verificación recorre interfaz, API simulada, respuesta y representación; incluye JWT/CORS, renovación y cierre, posiciones, permisos, 503, Google Maps fallido, retención 404/410 y liberación de imágenes privadas. No prueba el comportamiento Android ni afirma integrada la frecuencia cercana. Render necesita el backend 0.55 y el proyecto Flutter requiere su implementación propia.
+
+Sin operaciones Git, cambios de backend/móvil, credenciales, datos operativos o publicación externa.
+
+## Rendimiento GPS y preparación de imágenes · contrato 0.56.0 · 2026-11-04
+
+El contrato 0.56 optimiza el procesamiento interno de Django cuando el GPS dispara reintentos de asignación y cuando el backend prepara fotografías Base64. No cambia endpoints, JSON, permisos, fechas, estados o archivos descargados. Por ello se actualizan la copia contractual y las referencias de versión sin modificar React, API cliente, mapas, Docker o dependencias.
+
+Aprobaron como regresión la compilación, 98 pruebas unitarias y 13 escenarios de navegador: seis de retención de evidencias y siete de monitoreo. La verificación recorrió interfaz, API simulada, respuesta y representación, incluidos permisos, 404/410, liberación de object URLs, posiciones, 503, fallo de Google Maps y diseño responsive. La web no convierte fotos, no envía GPS y no reproduce la concurrencia o los benchmarks de Django/PostgreSQL.
+
+No se reconstruye Docker porque el código servido al navegador no cambia. Render debe publicar el backend 0.56 para aplicar la optimización. La captura cercana de 0.55 sigue requiriendo implementación en Flutter. Sin operaciones Git, cambios de backend/móvil, credenciales, datos operativos o publicación externa.

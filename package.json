@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "format:check": "prettier --check src tests *.ts *.json index.html README.md REVISION_FRONTEND.md CONTRATOS_WEB_VERIFICADOS.md deploy/README.md"
+    "test:docker": "node deploy/docker-smoke.mjs",
+    "format:check": "prettier --check src tests *.ts *.json compose*.yaml index.html README.md REVISION_FRONTEND.md CONTRATOS_WEB_VERIFICADOS.md deploy/README.md deploy/DOCKER.md deploy/docker-smoke.mjs"
   },
   "dependencies": {
     "@vis.gl/react-google-maps": "1.10.1",
