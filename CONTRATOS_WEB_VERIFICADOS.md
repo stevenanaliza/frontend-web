@@ -32,7 +32,7 @@ Se verificaron por lectura los endpoints de organizaciones, ubicaciones y flota,
 
 - Las solicitudes nuevas usan `opciones-creacion/`, `tipos-servicio/` y `POST /api/v1/solicitudes/`. Desde 0.44.0 se envían `cantidad_tubos` y `cantidad_frascos`, ambos enteros no negativos y con carga no vacía; no se envía `articulos`. El origen y destino enviados son IDs de ubicación, mientras que `sucursal_id` procede del origen autorizado. Los especiales solo se ofrecen cuando Django los incluye y autoriza; no se envía un destino registrado para ellos.
 - La ubicación manual usa `origen: REGISTRADA_USUARIO`, país de la empresa cuando se puede consultar, tipo del catálogo y coordenadas con seis decimales. Su alta requiere `ubicacion.crear`. La aprobación requiere `ubicacion.aprobar` y llama a la ruta con `ubicacion.id`, no con el ID de la relación. El estado devuelto por Django determina la aprobación efectiva.
-- Las empresas exponen GET de lista y detalle; las sucursales admiten GET y POST; los vehículos admiten GET y POST. No existen POST/PATCH de datos generales de empresa ni PATCH de sucursales o vehículos en las vistas actuales. El permiso `empresa.administrar` por sí solo no añade esas operaciones HTTP; 0.41.0 sí ofrece el subrecurso de límites de motoristas.
+- Las empresas exponen GET de lista y detalle; las sucursales admiten GET y POST; los vehículos admiten GET y POST. No existen POST/PATCH de datos generales de empresa ni PATCH de sucursales o vehículos en las vistas actuales. Desde la ampliación del 5 de noviembre, las ubicaciones sí admiten edición general mediante `PATCH /api/v1/ubicaciones/{ubicacion_id}/`. El permiso `empresa.administrar` por sí solo no añade operaciones distintas; 0.41.0 sí ofrece el subrecurso de límites de motoristas.
 - El registro de motocicletas es accesible desde su módulo y desde el alta de motorista. La capacidad operativa sigue calculándose en Django; no se envía `capacidad_carga_kg`.
 
 ## Límites compartidos · 0.41.0
@@ -46,6 +46,12 @@ Se incorporó el contrato adjunto actualizado el 28 de octubre de 2026. El panel
 - El nuevo atributo `limites_motoristas` de las empresas es opcional al leer directorios para conservar consulta con despliegues anteriores. No se sustituye por 20/5 si falta. El endpoint de configuración sí debe responder con el contrato completo; 404 muestra indisponibilidad explícita sin fallback individual.
 
 En esta adaptación del frontend no se aplicaron migraciones, cambios de backend/móvil, modificaciones de entorno ni publicaciones. La entrega posterior del contrato 0.42.0 confirma que el equipo del backend ya aplicó `organizaciones.0003_limites_motoristas_compartidos` externamente y publicó 0.41.0; no se repite esa operación desde esta web.
+
+## Edición de ubicaciones · 2026-11-05
+
+El panel integra `PATCH /api/v1/ubicaciones/{ubicacion_id}/` con el ID interno de la ubicación y `empresa_id` como contexto obligatorio. Envía únicamente los campos modificados, conserva `null` para limpiar los opcionales y valida localmente el horario como objeto JSON. Nombre, tipo, dirección, geografía, coordenadas, teléfono, contacto, horario e instrucciones se administran en un formulario separado de la autorización por empresa.
+
+La autorización continúa usando `PATCH /api/v1/ubicaciones/{ubicacion_id}/autorizacion-empresa/{empresa_id}/`; no mezcla `estado`, `permite_origen` ni `permite_destino` con los datos generales. Ambos formularios se despliegan bajo la fila seleccionada. Corporate conserva el país de su empresa; Network puede proporcionar otro ID de país porque el contrato no publica un catálogo general de países. La autorización definitiva, las ubicaciones compartidas y los alcances permanecen en Django.
 
 ## Almuerzo administrativo · 0.42.0 · 2026-10-29
 
@@ -172,3 +178,5 @@ Se incorpora una sección independiente para `/api/v1/reportes/servicios/descarg
 Corporate adjunta automáticamente la empresa del perfil sin mostrar su ID ni un selector. Network global omite `empresa_id`; el alcance de sucursal no recibe los formularios. Se conservan los cinco permisos de reporte y Django continúa siendo la autoridad final. El resumen JSON diario existente no cambia.
 
 Verificación local: 99 pruebas unitarias aprobadas, compilación de producción correcta y nueve escenarios específicos de navegador aprobados. Cubren mensual/quincenal, servicios por día, bytes y nombres Excel/PDF, filtros prohibidos ausentes, 400/403, MIME inesperado, alternativa PDF, JWT, alcances Corporate/Network, cancelación y anchos de 320/820/1440 píxeles sin desbordamiento ni IDs repetidos.
+
+La integración se presenta en una ruta `/reportes` independiente del resumen JSON diario de `/resumenes`. El menú muestra «Reportes» únicamente cuando el perfil cumple además el alcance completo exigido para descargar; entrar directamente sin ese alcance presenta una denegación local y no solicita archivos. Esta separación de pantallas no modifica el contrato HTTP.

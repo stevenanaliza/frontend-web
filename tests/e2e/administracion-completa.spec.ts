@@ -42,6 +42,7 @@ const relacion = {
     colonia: null,
     telefono: null,
     nombre_contacto: null,
+    horario_atencion: null,
     instrucciones: null,
   },
 };
@@ -181,6 +182,17 @@ async function preparar(
     }
     if (ruta.includes("/autorizacion-empresa/")) {
       ubicacion = { ...ubicacion, ...cuerpo };
+      return responder(ubicacion);
+    }
+    if (
+      ruta === `/api/v1/ubicaciones/${ubicacion.ubicacion.id}/` &&
+      req.method() === "PATCH"
+    ) {
+      const { empresa_id: _empresaId, ...cambios } = cuerpo;
+      ubicacion = {
+        ...ubicacion,
+        ubicacion: { ...ubicacion.ubicacion, ...cambios },
+      };
       return responder(ubicacion);
     }
     if (ruta === "/api/v1/vehiculos/") {
@@ -365,7 +377,47 @@ test("registra ubicación y aprueba su relación con los identificadores correct
     longitud: "-87.192100",
   });
   expect(envio?.cuerpo).not.toHaveProperty("identificador_lugar_google");
-  await page.getByRole("button", { name: "Gestionar autorización" }).click();
+  const botonGestion = page.getByRole("button", {
+    name: "Gestionar ubicación",
+  });
+  const posicionBoton = await botonGestion.boundingBox();
+  await botonGestion.click();
+  const panelDatos = page.getByRole("region", {
+    name: "Datos de Clínica Norte",
+  });
+  await expect(panelDatos).toBeVisible();
+  await panelDatos.getByLabel("Nombre de contacto").fill("María López");
+  await panelDatos.getByRole("button", { name: "Guardar datos" }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: /Datos de ubicación actualizados/ }),
+  ).toBeVisible();
+  const edicion = peticiones.find(
+    (p) =>
+      p.metodo === "PATCH" &&
+      p.ruta === `/api/v1/ubicaciones/${relacion.ubicacion.id}/`,
+  );
+  expect(edicion?.cuerpo).toEqual({
+    empresa_id: empresa,
+    nombre_contacto: "María López",
+  });
+
+  await page.getByRole("button", { name: "Gestionar ubicación" }).click();
+  const panelAutorizacion = page.getByRole("region", {
+    name: "Autorización para Clínica Norte",
+  });
+  await expect(panelAutorizacion).toBeVisible();
+  const posicionPanel = await panelAutorizacion.boundingBox();
+  expect(posicionBoton).not.toBeNull();
+  expect(posicionPanel).not.toBeNull();
+  expect(posicionPanel!.y).toBeGreaterThan(posicionBoton!.y);
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
   await page.getByLabel("Estado de autorización").selectOption("APROBADO");
   await page.getByLabel("Permitir como destino").uncheck();
   await page.getByRole("button", { name: "Guardar autorización" }).click();
@@ -374,10 +426,13 @@ test("registra ubicación y aprueba su relación con los identificadores correct
       .getByRole("status")
       .filter({ hasText: /Autorización de ubicación actualizada/ }),
   ).toBeVisible();
-  expect(peticiones.find((p) => p.metodo === "PATCH")?.ruta).toBe(
+  const autorizacion = peticiones.find(
+    (p) => p.metodo === "PATCH" && p.ruta.includes("/autorizacion-empresa/"),
+  );
+  expect(autorizacion?.ruta).toBe(
     `/api/v1/ubicaciones/${relacion.ubicacion.id}/autorizacion-empresa/${empresa}/`,
   );
-  expect(peticiones.find((p) => p.metodo === "PATCH")?.cuerpo).toEqual({
+  expect(autorizacion?.cuerpo).toEqual({
     estado: "APROBADO",
     permite_origen: true,
     permite_destino: false,

@@ -78,6 +78,14 @@
   gap: 12px;
 }
 
+.reportes-acciones .primario {
+  background: var(--secondary);
+}
+
+.reportes-acciones .primario:hover {
+  background: #b92d33;
+}
+
 .reporte-descarga-estado {
   margin: 14px 0 0;
   overflow-wrap: anywhere;

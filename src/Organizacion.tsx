@@ -1,8 +1,14 @@
 import { cantidad } from "./carga";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
-import { Cabecera, Campo, TablaRemota, usePaginaRemota } from "./admin-comunes";
+import {
+  Cabecera,
+  Campo,
+  TablaRemota,
+  usePaginaRemota,
+  uuidPattern,
+} from "./admin-comunes";
 import {
   empresaDetalleSchema,
   catalogoSchema,
@@ -286,14 +292,6 @@ function GestionUbicaciones({
           }
         />
       )}
-      {seleccion && (
-        <AutorizarUbicacion
-          key={seleccion.id}
-          ubicacion={seleccion}
-          cerrar={() => setSeleccion(null)}
-          guardada={() => guardada("Autorización de ubicación actualizada.")}
-        />
-      )}
       <Panel
         titulo="Directorio de ubicaciones"
         extra={
@@ -328,70 +326,106 @@ function GestionUbicaciones({
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>{u.ubicacion.nombre}</strong>
-                        <small>{u.ubicacion.tipo_ubicacion.nombre}</small>
-                      </td>
-                      <td className="celda-texto">
-                        {u.ubicacion.direccion}
-                        <small>
-                          {[
-                            u.ubicacion.ciudad,
-                            u.ubicacion.departamento,
-                            u.ubicacion.pais.nombre,
-                          ]
-                            .filter(Boolean)
-                            .join(", ")}
-                        </small>
-                        <small>
-                          {u.ubicacion.nombre_contacto ?? "Sin contacto"} ·{" "}
-                          {u.ubicacion.telefono ?? "Sin teléfono"}
-                        </small>
-                      </td>
-                      <td>
-                        {[
-                          u.permite_origen && "Origen",
-                          u.permite_destino && "Destino",
-                        ]
-                          .filter(Boolean)
-                          .join(" y ") || "Sin uso habilitado"}
-                      </td>
-                      <td>
-                        <Etiqueta tono={u.estado === "APROBADO" ? "verde" : ""}>
-                          {(
-                            {
-                              APROBADO: "Aprobada",
-                              PENDIENTE: "Pendiente",
-                              RECHAZADO: "Rechazada",
-                              INACTIVO: "Inactiva",
-                            } as Record<string, string>
-                          )[u.estado] ?? u.estado}
-                        </Etiqueta>
-                        <small>
-                          {u.ubicacion.estado === "ACTIVO"
-                            ? "Ubicación activa"
-                            : "Ubicación inactiva"}
-                        </small>
-                      </td>
-                      <td>
-                        {perfil?.permisos.includes("ubicacion.aprobar") ? (
-                          <button
-                            className="boton secundario"
-                            onClick={() => {
-                              setSeleccion(u);
-                              cerrar();
-                            }}
-                          >
-                            Gestionar autorización
-                          </button>
-                        ) : (
-                          "Solo consulta"
+                  {items.map((u) => {
+                    const abierta = seleccion?.id === u.id;
+                    const panelId = `gestion-${u.id}`;
+                    return (
+                      <Fragment key={u.id}>
+                        <tr>
+                          <td>
+                            <strong>{u.ubicacion.nombre}</strong>
+                            <small>{u.ubicacion.tipo_ubicacion.nombre}</small>
+                          </td>
+                          <td className="celda-texto">
+                            {u.ubicacion.direccion}
+                            <small>
+                              {[
+                                u.ubicacion.ciudad,
+                                u.ubicacion.departamento,
+                                u.ubicacion.pais.nombre,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </small>
+                            <small>
+                              {u.ubicacion.nombre_contacto ?? "Sin contacto"} ·{" "}
+                              {u.ubicacion.telefono ?? "Sin teléfono"}
+                            </small>
+                          </td>
+                          <td>
+                            {[
+                              u.permite_origen && "Origen",
+                              u.permite_destino && "Destino",
+                            ]
+                              .filter(Boolean)
+                              .join(" y ") || "Sin uso habilitado"}
+                          </td>
+                          <td>
+                            <Etiqueta
+                              tono={u.estado === "APROBADO" ? "verde" : ""}
+                            >
+                              {(
+                                {
+                                  APROBADO: "Aprobada",
+                                  PENDIENTE: "Pendiente",
+                                  RECHAZADO: "Rechazada",
+                                  INACTIVO: "Inactiva",
+                                } as Record<string, string>
+                              )[u.estado] ?? u.estado}
+                            </Etiqueta>
+                            <small>
+                              {u.ubicacion.estado === "ACTIVO"
+                                ? "Ubicación activa"
+                                : "Ubicación inactiva"}
+                            </small>
+                          </td>
+                          <td>
+                            {perfil?.permisos.includes("ubicacion.aprobar") ? (
+                              <button
+                                className="boton secundario"
+                                aria-expanded={abierta}
+                                aria-controls={panelId}
+                                onClick={() => {
+                                  setSeleccion(abierta ? null : u);
+                                  cerrar();
+                                }}
+                              >
+                                {abierta
+                                  ? "Cerrar gestión"
+                                  : "Gestionar ubicación"}
+                              </button>
+                            ) : (
+                              "Solo consulta"
+                            )}
+                          </td>
+                        </tr>
+                        {abierta && (
+                          <tr className="fila-gestion-ubicacion">
+                            <td colSpan={5} id={panelId}>
+                              <div className="gestion-ubicacion-paneles">
+                                <EditarUbicacion
+                                  ubicacion={u}
+                                  cerrar={() => setSeleccion(null)}
+                                  guardada={() =>
+                                    guardada("Datos de ubicación actualizados.")
+                                  }
+                                />
+                                <AutorizarUbicacion
+                                  ubicacion={u}
+                                  cerrar={() => setSeleccion(null)}
+                                  guardada={() =>
+                                    guardada(
+                                      "Autorización de ubicación actualizada.",
+                                    )
+                                  }
+                                />
+                              </div>
+                            </td>
+                          </tr>
                         )}
-                      </td>
-                    </tr>
-                  ))}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -661,14 +695,14 @@ function AutorizarUbicacion({
   const operacion = useOperacion();
   return (
     <Formulario
-      titulo={`Autorización de ${u.ubicacion.nombre}`}
+      titulo={`Autorización para ${u.ubicacion.nombre}`}
       operacion={operacion}
       cancelar={cerrar}
       textoGuardar="Guardar autorización"
       aviso={
         <p className="ayuda-form">
-          La autorización se aplica únicamente a esta empresa. Desactivar una
-          ubicación puede impedir que se utilice en nuevos traslados.
+          Esta autorización solo afecta a la empresa seleccionada. Los datos de
+          dirección se guardan por separado.
         </p>
       }
       enviar={async (datos) => {
@@ -719,6 +753,280 @@ function AutorizarUbicacion({
         origen={u.permite_origen}
         destino={u.permite_destino}
       />
+    </Formulario>
+  );
+}
+
+function EditarUbicacion({
+  ubicacion: u,
+  cerrar,
+  guardada,
+}: {
+  ubicacion: UbicacionGestion;
+  cerrar: () => void;
+  guardada: () => void;
+}) {
+  const { perfil } = useAuth();
+  const operacion = useOperacion();
+  const tipos = useConsulta(
+    async (signal) =>
+      parsear(
+        catalogoSchema,
+        await api.solicitar("/api/v1/ubicaciones/tipos/", { signal }),
+      ),
+    "tipos-ubicacion-edicion",
+  );
+  const ids = `editar-${u.ubicacion.id}`;
+  const editaPais = puedeElegirEmpresa(perfil);
+
+  return (
+    <Formulario
+      titulo={`Datos de ${u.ubicacion.nombre}`}
+      operacion={operacion}
+      cancelar={cerrar}
+      textoGuardar="Guardar datos"
+      aviso={
+        <p className="ayuda-form">
+          Actualiza únicamente la información que necesite corrección. La
+          autorización como origen o destino se administra en el bloque
+          contiguo.
+        </p>
+      }
+      enviar={async (datos) => {
+        const cambios: Record<string, unknown> = { empresa_id: u.empresa_id };
+        const agregarTexto = (
+          campo: keyof typeof u.ubicacion,
+          aceptaNulo = false,
+        ) => {
+          const valor = String(datos.get(campo) ?? "").trim();
+          const siguiente = aceptaNulo && !valor ? null : valor;
+          const actual = u.ubicacion[campo] ?? null;
+          if (siguiente !== actual) cambios[campo] = siguiente;
+        };
+
+        agregarTexto("nombre");
+        agregarTexto("direccion");
+        agregarTexto("latitud");
+        agregarTexto("longitud");
+        agregarTexto("departamento", true);
+        agregarTexto("municipio", true);
+        agregarTexto("ciudad", true);
+        agregarTexto("colonia", true);
+        agregarTexto("telefono", true);
+        agregarTexto("nombre_contacto", true);
+        agregarTexto("instrucciones", true);
+
+        const tipo = String(datos.get("tipo_ubicacion_id") ?? "");
+        if (tipo !== u.ubicacion.tipo_ubicacion.id)
+          cambios.tipo_ubicacion_id = tipo;
+        const pais = String(datos.get("pais_id") ?? u.ubicacion.pais.id);
+        if (pais !== u.ubicacion.pais.id) cambios.pais_id = pais;
+
+        const horarioTexto = String(datos.get("horario_atencion") ?? "").trim();
+        let horario: Record<string, unknown> | null = null;
+        if (horarioTexto) {
+          try {
+            const valor: unknown = JSON.parse(horarioTexto);
+            if (!valor || typeof valor !== "object" || Array.isArray(valor))
+              throw new Error();
+            horario = valor as Record<string, unknown>;
+          } catch {
+            throw new ApiError(400, {
+              horario_atencion: [
+                'Escribe un objeto JSON válido, por ejemplo {"lunes":"08:00-17:00"}.',
+              ],
+            });
+          }
+        }
+        if (
+          JSON.stringify(horario) !==
+          JSON.stringify(u.ubicacion.horario_atencion ?? null)
+        )
+          cambios.horario_atencion = horario;
+
+        if (Object.keys(cambios).length === 1)
+          throw new ApiError(400, {
+            detail: "No has realizado cambios en los datos de la ubicación.",
+          });
+
+        parsear(
+          ubicacionGestionSchema,
+          await api.solicitar(
+            `/api/v1/ubicaciones/${encodeURIComponent(u.ubicacion.id)}/`,
+            { method: "PATCH", body: JSON.stringify(cambios) },
+          ),
+        );
+        guardada();
+      }}
+    >
+      {tipos.cargando && <Cargando texto="Consultando tipos de ubicación…" />}
+      {tipos.error != null && (
+        <ErrorVista error={tipos.error} reintentar={tipos.recargar} />
+      )}
+      <div className="form-grid">
+        <Campo
+          nombre="nombre"
+          id={`${ids}-nombre`}
+          etiqueta="Nombre de ubicación"
+          defaultValue={u.ubicacion.nombre}
+          maxLength={200}
+          required
+          error={operacion.error}
+        />
+        <label className="campo-form" htmlFor={`${ids}-tipo`}>
+          Tipo de ubicación
+          <select
+            id={`${ids}-tipo`}
+            name="tipo_ubicacion_id"
+            defaultValue={u.ubicacion.tipo_ubicacion.id}
+            required
+            aria-describedby={`${ids}-tipo-error`}
+          >
+            {!tipos.datos?.resultados.some(
+              (tipo) => tipo.id === u.ubicacion.tipo_ubicacion.id,
+            ) && (
+              <option value={u.ubicacion.tipo_ubicacion.id}>
+                {u.ubicacion.tipo_ubicacion.nombre}
+              </option>
+            )}
+            {tipos.datos?.resultados.map((tipo) => (
+              <option key={tipo.id} value={tipo.id}>
+                {tipo.nombre}
+              </option>
+            ))}
+          </select>
+          <ErrorCampo
+            campo="tipo_ubicacion_id"
+            error={operacion.error}
+            id={`${ids}-tipo-error`}
+          />
+        </label>
+        {editaPais ? (
+          <Campo
+            nombre="pais_id"
+            id={`${ids}-pais`}
+            etiqueta="ID del país"
+            defaultValue={u.ubicacion.pais.id}
+            pattern={uuidPattern}
+            required
+            error={operacion.error}
+          />
+        ) : (
+          <p className="contexto-form campo-contexto">
+            <strong>País:</strong> {u.ubicacion.pais.nombre}
+          </p>
+        )}
+        <Campo
+          nombre="direccion"
+          id={`${ids}-direccion`}
+          etiqueta="Dirección"
+          defaultValue={u.ubicacion.direccion}
+          required
+          error={operacion.error}
+        />
+        <Campo
+          nombre="departamento"
+          id={`${ids}-departamento`}
+          etiqueta="Departamento"
+          defaultValue={u.ubicacion.departamento ?? ""}
+          maxLength={150}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="municipio"
+          id={`${ids}-municipio`}
+          etiqueta="Municipio"
+          defaultValue={u.ubicacion.municipio ?? ""}
+          maxLength={150}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="ciudad"
+          id={`${ids}-ciudad`}
+          etiqueta="Ciudad"
+          defaultValue={u.ubicacion.ciudad ?? ""}
+          maxLength={150}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="colonia"
+          id={`${ids}-colonia`}
+          etiqueta="Colonia"
+          defaultValue={u.ubicacion.colonia ?? ""}
+          maxLength={150}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="latitud"
+          id={`${ids}-latitud`}
+          etiqueta="Latitud"
+          type="number"
+          step="0.000001"
+          min={-90}
+          max={90}
+          defaultValue={u.ubicacion.latitud ?? ""}
+          required
+          error={operacion.error}
+        />
+        <Campo
+          nombre="longitud"
+          id={`${ids}-longitud`}
+          etiqueta="Longitud"
+          type="number"
+          step="0.000001"
+          min={-180}
+          max={180}
+          defaultValue={u.ubicacion.longitud ?? ""}
+          required
+          error={operacion.error}
+        />
+        <Campo
+          nombre="telefono"
+          id={`${ids}-telefono`}
+          etiqueta="Teléfono de contacto"
+          type="tel"
+          defaultValue={u.ubicacion.telefono ?? ""}
+          maxLength={32}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="nombre_contacto"
+          id={`${ids}-contacto`}
+          etiqueta="Nombre de contacto"
+          defaultValue={u.ubicacion.nombre_contacto ?? ""}
+          maxLength={200}
+          error={operacion.error}
+        />
+        <Campo
+          nombre="instrucciones"
+          id={`${ids}-instrucciones`}
+          etiqueta="Instrucciones de acceso"
+          defaultValue={u.ubicacion.instrucciones ?? ""}
+          error={operacion.error}
+        />
+        <label className="campo-form campo-ancho" htmlFor={`${ids}-horario`}>
+          Horario de atención (JSON)
+          <textarea
+            id={`${ids}-horario`}
+            name="horario_atencion"
+            defaultValue={
+              u.ubicacion.horario_atencion
+                ? JSON.stringify(u.ubicacion.horario_atencion, null, 2)
+                : ""
+            }
+            placeholder={'{"lunes":"08:00-17:00"}'}
+            aria-describedby={`${ids}-horario-ayuda ${ids}-horario-error`}
+          />
+          <small id={`${ids}-horario-ayuda`}>
+            Déjalo vacío si no existe un horario registrado.
+          </small>
+          <ErrorCampo
+            campo="horario_atencion"
+            error={operacion.error}
+            id={`${ids}-horario-error`}
+          />
+        </label>
+      </div>
     </Formulario>
   );
 }

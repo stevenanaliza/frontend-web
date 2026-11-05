@@ -4,7 +4,11 @@ import { lista, perfil, tokens, motorista } from "../fixtures";
 import type { Perfil } from "../../src/contratos";
 import { tiposReporte } from "../../src/archivos-reporte";
 
-async function preparar(page: Page, usuario: Perfil = perfil) {
+async function preparar(
+  page: Page,
+  usuario: Perfil = perfil,
+  abrirReportes = true,
+) {
   const peticiones: {
     url: URL;
     bearer: string | undefined;
@@ -89,6 +93,15 @@ async function preparar(page: Page, usuario: Perfil = perfil) {
   await expect(
     page.getByRole("heading", { name: "Resúmenes diarios", exact: true }),
   ).toBeVisible();
+  if (abrirReportes) {
+    await page
+      .getByRole("navigation", { name: "Navegación principal" })
+      .getByRole("link", { name: "Reportes", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Reportes", exact: true }),
+    ).toBeVisible();
+  }
   return { peticiones, control };
 }
 
@@ -97,6 +110,9 @@ test("resumen mensual y quincenal envía solo los filtros 0.57", async ({
 }) => {
   const { peticiones } = await preparar(page);
   const panel = page.getByRole("region", { name: "Resumen de motoristas" });
+  await expect(
+    panel.getByRole("button", { name: "Descargar resumen" }),
+  ).toHaveCSS("background-color", "rgb(209, 57, 61)");
   await expect(panel.getByText("ID de empresa", { exact: true })).toHaveCount(
     0,
   );
@@ -250,13 +266,18 @@ test("Network global no envía empresa", async ({ page }) => {
 test("el alcance de sucursal no ofrece reportes completos", async ({
   page,
 }) => {
-  await preparar(page, {
-    ...perfil,
-    roles: perfil.roles.map((rol) => ({ ...rol, tipo_alcance: "SUCURSAL" })),
-  });
+  await preparar(
+    page,
+    {
+      ...perfil,
+      roles: perfil.roles.map((rol) => ({ ...rol, tipo_alcance: "SUCURSAL" })),
+    },
+    false,
+  );
+  await page.goto("/reportes");
   await expect(
-    page.getByRole("region", { name: "Reportes administrativos" }),
-  ).toHaveCount(0);
+    page.getByRole("heading", { name: "No tienes acceso a las descargas" }),
+  ).toBeVisible();
 });
 
 test("la descarga se cancela al salir de la pantalla", async ({ page }) => {
@@ -283,11 +304,11 @@ test("la descarga se cancela al salir de la pantalla", async ({ page }) => {
   await peticion;
   await page
     .getByRole("navigation", { name: "Navegación principal" })
-    .getByRole("link", { name: "Administración", exact: true })
+    .getByRole("link", { name: "Resumen diario", exact: true })
     .click();
   liberar();
   await expect(
-    page.getByRole("heading", { name: "Administración", exact: true }),
+    page.getByRole("heading", { name: "Resúmenes diarios", exact: true }),
   ).toBeVisible();
 });
 

@@ -989,7 +989,7 @@ code {
 .filtros-fila input,
 .filtros-fila select {
   font-size: 12px;
-  min-height: 43px;
+  min-height: 45px;
 }
 .filtros-fila .boton {
   font-size: 12px;

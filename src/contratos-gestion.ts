@@ -54,6 +54,7 @@ export const ubicacionGestionSchema = ubicacionEmpresaSchema.extend({
     colonia: z.string().nullable(),
     telefono: z.string().nullable(),
     nombre_contacto: z.string().nullable(),
+    horario_atencion: z.record(z.string(), z.unknown()).nullable().optional(),
     instrucciones: z.string().nullable(),
   }),
 });

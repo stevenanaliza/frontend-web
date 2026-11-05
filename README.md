@@ -42,24 +42,24 @@ Ver [deploy/README.md](./deploy/README.md) para CORS, configuración y comprobac
 
 ## Alcance implementado
 
-| Módulo                | Funciones                                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Acceso                | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                                               |
-| Resúmenes diarios     | Fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas                                                            |
-| Reportes descargables | Resumen mensual/quincenal y servicios diarios independientes en Excel/PDF, con nombre del servidor, Bearer y alcance administrativo completo |
-| Desvíos y avisos      | Notificaciones propias en Monitorear, lectura, paginación y enlace seguro a la solicitud; sin inferir desvío activo                          |
-| Solicitudes           | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial                                 |
-| Operaciones           | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                                              |
-| Evidencias            | Metadatos e imágenes privadas solicitadas con Bearer y object URLs temporales                                                                |
-| Motoristas            | Directorio, carga y cupos; alta de perfil y motocicleta; configuración y filtros del departamento fijo de operación                          |
-| Límites de motoristas | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                                             |
-| Usuarios              | Alta, detalle, edición, catálogo de roles delegables, asignación/revocación y contraseñas                                                    |
-| Sucursales            | Directorio y alta con ubicación aprobada de la empresa                                                                                       |
-| Administración        | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                                                         |
-| Empresas              | Consulta de datos y contacto; accesos a sucursales, ubicaciones y flota de cada empresa                                                      |
-| Ubicaciones           | Directorio, registro manual con país de la empresa, coordenadas y aprobación del uso como origen o destino                                   |
-| Vehículos             | Directorio y alta independiente de motocicletas con estado inicial                                                                           |
-| Mi cuenta             | Datos, contraseña propia cuando el restablecimiento administrativo está autorizado y cierre de todas las sesiones                            |
+| Módulo                | Funciones                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Acceso                | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                                          |
+| Resumen diario        | Pantalla propia con fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas                                   |
+| Reportes descargables | Pantalla `/reportes` separada, con resumen mensual/quincenal y servicios diarios en Excel/PDF, Bearer y alcance administrativo completo |
+| Desvíos y avisos      | Notificaciones propias en Monitorear, lectura, paginación y enlace seguro a la solicitud; sin inferir desvío activo                     |
+| Solicitudes           | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial                            |
+| Operaciones           | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                                         |
+| Evidencias            | Metadatos e imágenes privadas solicitadas con Bearer y object URLs temporales                                                           |
+| Motoristas            | Directorio, carga y cupos; alta de perfil y motocicleta; configuración y filtros del departamento fijo de operación                     |
+| Límites de motoristas | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                                        |
+| Usuarios              | Alta, detalle, edición, catálogo de roles delegables, asignación/revocación y contraseñas                                               |
+| Sucursales            | Directorio y alta con ubicación aprobada de la empresa                                                                                  |
+| Administración        | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                                                    |
+| Empresas              | Consulta de datos y contacto; accesos a sucursales, ubicaciones y flota de cada empresa                                                 |
+| Ubicaciones           | Directorio, registro manual con país de la empresa, coordenadas y aprobación del uso como origen o destino                              |
+| Vehículos             | Directorio y alta independiente de motocicletas con estado inicial                                                                      |
+| Mi cuenta             | Datos, contraseña propia cuando el restablecimiento administrativo está autorizado y cierre de todas las sesiones                       |
 
 Las rutas y acciones se protegen por permisos. Los solicitantes y motoristas sin permisos administrativos no pueden entrar. Los reportes requieren conjuntamente `repartidor.ver`, `reporte.ver`, `solicitud.ver`, `jornada.ver` y `evidencia.ver`. Django decide siempre la autorización y el alcance definitivos.
 

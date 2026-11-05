@@ -55,7 +55,7 @@ test("un módulo que no descarga conserva la navegación y permite abrir otra se
   await page.unroute("**/assets/*.js", bloquear);
   await page
     .getByRole("navigation", { name: "Navegación principal" })
-    .getByRole("link", { name: "Resúmenes diarios", exact: true })
+    .getByRole("link", { name: "Resumen diario", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Resúmenes diarios", exact: true }),

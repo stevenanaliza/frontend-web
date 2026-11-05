@@ -22,6 +22,7 @@ import {
   Building2,
   ChevronRight,
   FileText,
+  FileSpreadsheet,
   Layers3,
   LogOut,
   Menu,
@@ -44,6 +45,7 @@ import {
   modulosAdministrativos,
   puedeEntrar,
   puedeVerReportes,
+  puedeDescargarReportes,
   rutaInicial,
   tieneTodos,
   permisosMonitoreo,
@@ -52,6 +54,9 @@ import {
 // Las pantallas administrativas solo se descargan al abrirlas con permiso.
 const Resumenes = lazy(() =>
   import("./Resumenes").then((m) => ({ default: m.Resumenes })),
+);
+const Reportes = lazy(() =>
+  import("./Reportes").then((m) => ({ default: m.Reportes })),
 );
 const DetalleMotorista = lazy(() =>
   import("./DetalleMotorista").then((m) => ({ default: m.DetalleMotorista })),
@@ -282,8 +287,14 @@ function Estructura() {
               <p className="nav-etiqueta">Operación</p>
               <NavLink onClick={() => setMenu(false)} to="/resumenes">
                 <BarChart3 size={19} aria-hidden="true" />
-                Resúmenes diarios
+                Resumen diario
               </NavLink>
+              {puedeDescargarReportes(perfil) && (
+                <NavLink onClick={() => setMenu(false)} to="/reportes">
+                  <FileSpreadsheet size={19} aria-hidden="true" />
+                  Reportes
+                </NavLink>
+              )}
             </>
           )}
           {(perfil.permisos.includes("empresa.ver") ||
@@ -391,7 +402,7 @@ function Estructura() {
     </div>
   );
 }
-function ProteccionReportes() {
+function ProteccionResumenes() {
   const { perfil } = useAuth();
   return perfil && puedeVerReportes(perfil) ? (
     <Outlet />
@@ -399,14 +410,35 @@ function ProteccionReportes() {
     <>
       <div className="pagina-cabecera">
         <div>
-          <span className="sobrelinea">REPORTES</span>
-          <h1>Resúmenes diarios</h1>
+          <span className="sobrelinea">OPERACIÓN</span>
+          <h1>Resumen diario</h1>
         </div>
       </div>
       <Panel titulo="Permisos insuficientes">
         <Vacio
-          titulo="No tienes acceso a estos reportes"
+          titulo="No tienes acceso al resumen diario"
           texto="Este módulo requiere los permisos de motoristas, reportes, solicitudes, jornadas y evidencias. El administrador debe revisar también su alcance."
+        />
+      </Panel>
+    </>
+  );
+}
+function ProteccionDescargas({ children }: { children: ReactNode }) {
+  const { perfil } = useAuth();
+  return perfil && puedeDescargarReportes(perfil) ? (
+    children
+  ) : (
+    <>
+      <div className="pagina-cabecera">
+        <div>
+          <span className="sobrelinea">EXPORTACIÓN</span>
+          <h1>Reportes</h1>
+        </div>
+      </div>
+      <Panel titulo="Permisos insuficientes">
+        <Vacio
+          titulo="No tienes acceso a las descargas"
+          texto="Los reportes requieren los cinco permisos operativos y alcance completo de empresa o Network global."
         />
       </Panel>
     </>
@@ -548,10 +580,18 @@ export function App() {
               </ProteccionModulo>
             }
           />
-          <Route element={<ProteccionReportes />}>
+          <Route element={<ProteccionResumenes />}>
             <Route path="/resumenes" element={<Resumenes />} />
             <Route path="/motoristas/:id" element={<DetalleMotorista />} />
           </Route>
+          <Route
+            path="/reportes"
+            element={
+              <ProteccionDescargas>
+                <Reportes />
+              </ProteccionDescargas>
+            }
+          />
           <Route
             path="/solicitudes"
             element={

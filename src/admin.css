@@ -209,6 +209,34 @@
 .formulario-edicion .aviso {
   margin-top: 20px;
 }
+.fila-gestion-ubicacion > td {
+  padding: 18px;
+  white-space: normal;
+  background: #f7f8fa;
+}
+.fila-gestion-ubicacion:hover {
+  background: transparent;
+}
+.fila-gestion-ubicacion .formulario-edicion {
+  margin: 0;
+  box-shadow: none;
+}
+.gestion-ubicacion-paneles {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.7fr);
+  gap: 16px;
+  align-items: start;
+}
+.gestion-ubicacion-paneles > .formulario-edicion:first-child {
+  border-top-color: var(--secondary);
+}
+.campo-contexto {
+  align-self: end;
+  min-height: 44px;
+}
+.campo-ancho {
+  grid-column: 1 / -1;
+}
 .exito {
   display: flex;
   align-items: center;
@@ -360,6 +388,9 @@ th small {
   .form-grid {
     gap: 16px;
   }
+  .gestion-ubicacion-paneles {
+    grid-template-columns: 1fr;
+  }
   .sidebar-inferior {
     padding: 0 16px 16px;
   }
@@ -398,6 +429,9 @@ th small {
   }
   .formulario-edicion form {
     padding: 18px;
+  }
+  .fila-gestion-ubicacion > td {
+    padding: 10px;
   }
   .consulta-evidencia {
     align-items: stretch;

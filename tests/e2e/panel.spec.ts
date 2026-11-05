@@ -228,12 +228,10 @@ test("un permiso faltante oculta el módulo y bloquea el endpoint", async ({
   await expect(page).toHaveURL(/\/solicitudes$/);
   await page.goto("/resumenes");
   await expect(
-    page.getByRole("heading", { name: "No tienes acceso a estos reportes" }),
+    page.getByRole("heading", { name: "No tienes acceso al resumen diario" }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("navigation")
-      .getByRole("link", { name: "Resúmenes diarios" }),
+    page.getByRole("navigation").getByRole("link", { name: "Resumen diario" }),
   ).toHaveCount(0);
   expect(peticiones.some((p) => p.pathname.endsWith("resumenes/"))).toBe(false);
 });

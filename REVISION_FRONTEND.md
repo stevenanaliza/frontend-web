@@ -283,6 +283,12 @@ La presentación conserva el sistema visual existente, con jerarquía propia par
 
 Validación final: compilación de producción aprobada, **99 pruebas unitarias** aprobadas y **9 escenarios de navegador** del módulo aprobados. No se ejecutaron Git, despliegues, Docker, cambios de backend/móvil ni llamadas a servicios reales.
 
+### Separación de Resumen diario y Reportes
+
+`/resumenes` queda dedicada exclusivamente a la consulta diaria en pantalla. Las descargas se trasladan a `/reportes`, con acceso propio en la navegación y carga diferida en un fragmento independiente. El enlace solo aparece con los cinco permisos y el alcance completo requerido; la ruta también vuelve a validar ese alcance para evitar una pantalla vacía o solicitudes no autorizadas.
+
+Los botones de descarga de la web usan ahora el rojo corporativo `#d1393d`, con estado hover rojo oscuro. Los colores internos de los archivos Excel/PDF son generados por Django y no pueden modificarse desde este frontend sin cambiar el backend.
+
 ## Rendimiento GPS y preparación de imágenes · contrato 0.56.0 · 2026-11-04
 
 El contrato 0.56 optimiza el procesamiento interno de Django cuando el GPS dispara reintentos de asignación y cuando el backend prepara fotografías Base64. No cambia endpoints, JSON, permisos, fechas, estados o archivos descargados. Por ello se actualizan la copia contractual y las referencias de versión sin modificar React, API cliente, mapas, Docker o dependencias.

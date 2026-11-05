@@ -11,6 +11,7 @@ import {
 const rutas = [
   "/administracion",
   "/resumenes",
+  "/reportes",
   rutaMotorista,
   "/motoristas?crear=1",
   "/usuarios",
