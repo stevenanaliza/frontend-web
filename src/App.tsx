@@ -26,12 +26,14 @@ import {
   Layers3,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   PackageSearch,
   ShieldCheck,
   Truck,
   Users,
+  UserRound,
   MapPin,
-  Bike,
   LayoutGrid,
   Utensils,
   X,
@@ -43,11 +45,14 @@ import { Login, Marca } from "./Login";
 import { LimiteModulo } from "./LimiteModulo";
 import {
   modulosAdministrativos,
+  permisosUbicacionesYSucursales,
+  puedeConsultarModulo,
   puedeEntrar,
+  puedeEntrarAdministracion,
+  puedeVerSolicitudes,
   puedeVerReportes,
-  puedeDescargarReportes,
+  puedeEntrarReportes,
   rutaInicial,
-  tieneTodos,
   permisosMonitoreo,
   puedeMonitorear,
 } from "./permisos";
@@ -64,6 +69,9 @@ const DetalleMotorista = lazy(() =>
 const Solicitudes = lazy(() =>
   import("./Solicitudes").then((m) => ({ default: m.Solicitudes })),
 );
+const MisSolicitudes = lazy(() =>
+  import("./MisSolicitudes").then((m) => ({ default: m.MisSolicitudes })),
+);
 const DetalleSolicitud = lazy(() =>
   import("./Solicitudes").then((m) => ({ default: m.DetalleSolicitud })),
 );
@@ -71,13 +79,10 @@ const Motoristas = lazy(() =>
   import("./Motoristas").then((m) => ({ default: m.Motoristas })),
 );
 const Usuarios = lazy(() =>
-  import("./Usuarios").then((m) => ({ default: m.Usuarios })),
+  import("./DirectorioUsuarios").then((m) => ({ default: m.Usuarios })),
 );
 const DetalleUsuario = lazy(() =>
   import("./Usuarios").then((m) => ({ default: m.DetalleUsuario })),
-);
-const Sucursales = lazy(() =>
-  import("./Sucursales").then((m) => ({ default: m.Sucursales })),
 );
 const Evidencias = lazy(() =>
   import("./evidencias").then((m) => ({ default: m.Evidencias })),
@@ -97,9 +102,6 @@ const Empresas = lazy(() =>
 const Ubicaciones = lazy(() =>
   import("./Organizacion").then((m) => ({ default: m.Ubicaciones })),
 );
-const Vehiculos = lazy(() =>
-  import("./Vehiculos").then((m) => ({ default: m.Vehiculos })),
-);
 const Administracion = lazy(() =>
   import("./Administracion").then((m) => ({ default: m.Administracion })),
 );
@@ -108,16 +110,7 @@ const LimitesMotoristas = lazy(() =>
 );
 const Monitorear = lazy(() => import("./Monitorear"));
 const Almuerzos = lazy(() => import("./PaginaAlmuerzos"));
-const iconos = [
-  PackageSearch,
-  Users,
-  Building2,
-  Truck,
-  FileText,
-  Building2,
-  MapPin,
-  Bike,
-];
+const iconos = [PackageSearch, Users, Truck, FileText, Building2, MapPin];
 
 function Proteccion() {
   const { perfil } = useAuth();
@@ -126,10 +119,10 @@ function Proteccion() {
     return (
       <main className="acceso-denegado">
         <Marca />
-        <Panel titulo="Acceso administrativo requerido">
+        <Panel titulo="Acceso no disponible">
           <Vacio
             titulo="Tu cuenta no tiene acceso al panel"
-            texto="Solicita a un administrador que revise tus permisos. Una sesión de solicitante o motorista no concede acceso administrativo."
+            texto="Solicita a un administrador que revise tus permisos para usar VitaGo Corporate en la web."
           />
           <CerrarSesion />
         </Panel>
@@ -137,7 +130,7 @@ function Proteccion() {
     );
   return <Outlet />;
 }
-function CerrarSesion() {
+function CerrarSesion({ alFallar }: { alFallar?: () => void }) {
   const { cerrar } = useAuth();
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -147,6 +140,7 @@ function CerrarSesion() {
       <button
         className="boton secundario"
         disabled={ocupado}
+        title="Cerrar sesión"
         onClick={async () => {
           setOcupado(true);
           setError(null);
@@ -154,13 +148,16 @@ function CerrarSesion() {
             await cerrar();
           } catch (e) {
             setError(e);
+            alFallar?.();
           } finally {
             setOcupado(false);
           }
         }}
       >
         <LogOut size={17} aria-hidden="true" />
-        {ocupado ? "Cerrando sesión…" : "Cerrar sesión"}
+        <span className="sidebar-texto">
+          {ocupado ? "Cerrando sesión…" : "Cerrar sesión"}
+        </span>
       </button>
       {error != null && (
         <button className="boton texto" onClick={() => api.limpiar()}>
@@ -173,6 +170,7 @@ function CerrarSesion() {
 function Estructura() {
   const { perfil } = useAuth();
   const [menu, setMenu] = useState(false);
+  const [menuCompacto, setMenuCompacto] = useState(false);
   const navegacion = useRef<HTMLElement>(null);
   const abrir = useRef<HTMLButtonElement>(null);
   const ubicacion = useLocation();
@@ -206,8 +204,11 @@ function Estructura() {
     };
   }, [menu]);
   if (!perfil) return null;
+  const accionMenu = menuCompacto
+    ? "Expandir menú lateral"
+    : "Contraer menú lateral";
   return (
-    <div className="app">
+    <div className={`app${menuCompacto ? " menu-compacto" : ""}`}>
       <a className="saltar" href="#contenido">
         Saltar al contenido
       </a>
@@ -255,6 +256,21 @@ function Estructura() {
           >
             <X size={20} />
           </button>
+          <button
+            type="button"
+            className="boton icono ajustar-menu"
+            aria-label={accionMenu}
+            title={accionMenu}
+            aria-controls="navegacion-principal"
+            aria-expanded={!menuCompacto}
+            onClick={() => setMenuCompacto((compacto) => !compacto)}
+          >
+            {menuCompacto ? (
+              <PanelLeftOpen size={20} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={20} aria-hidden="true" />
+            )}
+          </button>
         </div>
         <div className="empresa-contexto">
           <span className="empresa-icono">
@@ -266,33 +282,80 @@ function Estructura() {
           </div>
         </div>
         <nav aria-label="Navegación principal">
-          <NavLink onClick={() => setMenu(false)} to="/administracion">
-            <LayoutGrid size={19} aria-hidden="true" />
-            Administración
-          </NavLink>
+          {puedeEntrarAdministracion(perfil) && (
+            <NavLink
+              onClick={() => setMenu(false)}
+              to="/administracion"
+              title="Administración"
+            >
+              <LayoutGrid size={19} aria-hidden="true" />
+              <span className="sidebar-texto">Administración</span>
+            </NavLink>
+          )}
+          {!perfil.permisos.includes("solicitud.ver") &&
+            perfil.permisos.includes("solicitud.ver_propias") && (
+              <>
+                <NavLink
+                  onClick={() => setMenu(false)}
+                  to="/mis-solicitudes"
+                  title="Mis solicitudes"
+                >
+                  <PackageSearch size={19} aria-hidden="true" />
+                  <span className="sidebar-texto">Mis solicitudes</span>
+                </NavLink>
+                {perfil.permisos.includes("solicitud.crear") && (
+                  <NavLink
+                    onClick={() => setMenu(false)}
+                    to="/solicitudes/nueva"
+                    title="Crear solicitud"
+                  >
+                    <FileText size={19} aria-hidden="true" />
+                    <span className="sidebar-texto">Crear solicitud</span>
+                  </NavLink>
+                )}
+              </>
+            )}
           {puedeMonitorear(perfil) && (
-            <NavLink onClick={() => setMenu(false)} to="/monitorear">
+            <NavLink
+              onClick={() => setMenu(false)}
+              to="/monitorear"
+              title="Monitorear"
+            >
               <MapPin size={19} aria-hidden="true" />
-              Monitorear
+              <span className="sidebar-texto">Monitorear</span>
             </NavLink>
           )}
           {perfil.permisos.includes("repartidor.ver") && (
-            <NavLink onClick={() => setMenu(false)} to="/almuerzos">
+            <NavLink
+              onClick={() => setMenu(false)}
+              to="/almuerzos"
+              title="Almuerzos"
+            >
               <Utensils size={19} aria-hidden="true" />
-              Almuerzos
+              <span className="sidebar-texto">Almuerzos</span>
             </NavLink>
           )}
-          {puedeVerReportes(perfil) && (
+          {(puedeVerReportes(perfil) || puedeEntrarReportes(perfil)) && (
             <>
               <p className="nav-etiqueta">Operación</p>
-              <NavLink onClick={() => setMenu(false)} to="/resumenes">
-                <BarChart3 size={19} aria-hidden="true" />
-                Resumen diario
-              </NavLink>
-              {puedeDescargarReportes(perfil) && (
-                <NavLink onClick={() => setMenu(false)} to="/reportes">
+              {puedeVerReportes(perfil) && (
+                <NavLink
+                  onClick={() => setMenu(false)}
+                  to="/resumenes"
+                  title="Resumen diario"
+                >
+                  <BarChart3 size={19} aria-hidden="true" />
+                  <span className="sidebar-texto">Resumen diario</span>
+                </NavLink>
+              )}
+              {puedeEntrarReportes(perfil) && (
+                <NavLink
+                  onClick={() => setMenu(false)}
+                  to="/reportes"
+                  title="Reportes"
+                >
                   <FileSpreadsheet size={19} aria-hidden="true" />
-                  Reportes
+                  <span className="sidebar-texto">Reportes</span>
                 </NavLink>
               )}
             </>
@@ -302,6 +365,7 @@ function Estructura() {
               perfil.roles.some((r) => r.tipo_alcance === "GLOBAL"))) && (
             <NavLink
               onClick={() => setMenu(false)}
+              title="Límites de motoristas"
               to={
                 perfil.permisos.includes("empresa.ver")
                   ? "/limites-motoristas"
@@ -309,23 +373,24 @@ function Estructura() {
               }
             >
               <Layers3 size={19} aria-hidden="true" />
-              Límites de motoristas
+              <span className="sidebar-texto">Límites de motoristas</span>
             </NavLink>
           )}
           {modulosAdministrativos.some((m) =>
-            tieneTodos(perfil, m.permisos),
+            puedeConsultarModulo(perfil, m),
           ) && <p className="nav-etiqueta siguientes">Administración</p>}
           {modulosAdministrativos.map((m, i) => {
             const Icono = iconos[i];
             return (
-              tieneTodos(perfil, m.permisos) && (
+              puedeConsultarModulo(perfil, m) && (
                 <NavLink
                   key={m.ruta}
                   onClick={() => setMenu(false)}
                   to={`/${m.ruta}`}
+                  title={m.nombre}
                 >
                   <Icono size={19} aria-hidden="true" />
-                  {m.nombre}
+                  <span className="sidebar-texto">{m.nombre}</span>
                 </NavLink>
               )
             );
@@ -335,7 +400,7 @@ function Estructura() {
           <div className="seguridad">
             <ShieldCheck size={19} aria-hidden="true" />
             <p>
-              Administración protegida
+              Acceso protegido
               <small>Permisos verificados por el servidor</small>
             </p>
           </div>
@@ -355,13 +420,15 @@ function Estructura() {
             </div>
           </div>
           <Link
-            className="boton texto"
+            className="boton texto sidebar-cuenta"
             to="/mi-cuenta"
+            title="Mi cuenta y contraseña"
             onClick={() => setMenu(false)}
           >
-            Mi cuenta y contraseña
+            <UserRound size={17} aria-hidden="true" />
+            <span className="sidebar-texto">Mi cuenta y contraseña</span>
           </Link>
-          <CerrarSesion />
+          <CerrarSesion alFallar={() => setMenuCompacto(false)} />
         </div>
       </aside>
       <div className="app-principal" inert={menu}>
@@ -378,7 +445,11 @@ function Estructura() {
               <Menu size={21} />
             </button>
             <Layers3 size={17} aria-hidden="true" />
-            <span>Administración</span>
+            <span>
+              {puedeEntrarAdministracion(perfil)
+                ? "Administración"
+                : "Mis solicitudes"}
+            </span>
             <ChevronRight size={14} aria-hidden="true" />
             <strong>Corporate</strong>
           </div>
@@ -396,7 +467,7 @@ function Estructura() {
         </main>
         <footer className="app-pie">
           <span>VitaGo Corporate</span>
-          <span>Administración de traslados</span>
+          <span>Gestión de traslados</span>
         </footer>
       </div>
     </div>
@@ -423,22 +494,47 @@ function ProteccionResumenes() {
     </>
   );
 }
-function ProteccionDescargas({ children }: { children: ReactNode }) {
+function ProteccionSolicitud() {
   const { perfil } = useAuth();
-  return perfil && puedeDescargarReportes(perfil) ? (
+  return perfil && puedeVerSolicitudes(perfil) ? (
+    <Outlet />
+  ) : (
+    <Panel titulo="Permisos insuficientes">
+      <Vacio
+        titulo="No tienes acceso a esta solicitud"
+        texto="Tu cuenta necesita permiso para consultar sus solicitudes."
+      />
+    </Panel>
+  );
+}
+function ProteccionAdministracion({ children }: { children: ReactNode }) {
+  const { perfil } = useAuth();
+  return perfil && puedeEntrarAdministracion(perfil) ? (
+    children
+  ) : (
+    <Panel titulo="Permisos insuficientes">
+      <Vacio
+        titulo="No tienes acceso a administración"
+        texto="Desde tu cuenta puedes crear y consultar tus solicitudes."
+      />
+    </Panel>
+  );
+}
+function ProteccionReportes({ children }: { children: ReactNode }) {
+  const { perfil } = useAuth();
+  return perfil && puedeEntrarReportes(perfil) ? (
     children
   ) : (
     <>
       <div className="pagina-cabecera">
         <div>
-          <span className="sobrelinea">EXPORTACIÓN</span>
           <h1>Reportes</h1>
         </div>
       </div>
       <Panel titulo="Permisos insuficientes">
         <Vacio
-          titulo="No tienes acceso a las descargas"
-          texto="Los reportes requieren los cinco permisos operativos y alcance completo de empresa o Network global."
+          titulo="No tienes acceso a los reportes"
+          texto="Solicita a un administrador que revise los permisos y el alcance de tu cuenta."
         />
       </Panel>
     </>
@@ -448,19 +544,37 @@ function ModuloAnterior() {
   const { modulo } = useParams();
   const { perfil } = useAuth();
   const actual = modulosAdministrativos.find((m) => m.ruta === modulo);
-  if (!actual || !perfil || !tieneTodos(perfil, actual.permisos))
+  if (!actual || !perfil || !puedeConsultarModulo(perfil, actual))
     return <NoEncontrado />;
   return <Navigate to={`/${actual.ruta}`} replace />;
 }
+function SucursalesAnterior() {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  params.delete("vincular");
+  if (params.get("crear") !== "1" && !params.has("categoria"))
+    params.set("categoria", "SUCURSAL");
+  const pagina = params.get("pagina");
+  if (pagina) params.set("pagina_sucursales", pagina);
+  params.delete("pagina");
+  return (
+    <Navigate
+      to={{ pathname: "/ubicaciones", search: params.toString(), hash }}
+      replace
+    />
+  );
+}
 function ProteccionModulo({
   permisos,
+  algunPermiso,
   children,
 }: {
   permisos: string[];
+  algunPermiso?: boolean;
   children: ReactNode;
 }) {
   const { perfil } = useAuth();
-  return perfil && tieneTodos(perfil, permisos) ? (
+  return perfil && puedeConsultarModulo(perfil, { permisos, algunPermiso }) ? (
     children
   ) : (
     <Panel titulo="Permisos insuficientes">
@@ -478,12 +592,13 @@ function Inicio() {
   );
 }
 function NoEncontrado() {
+  const { perfil } = useAuth();
   return (
     <div className="estado">
       <h1>Página no disponible</h1>
       <p>La dirección no existe o no está disponible para tu cuenta.</p>
-      <Link className="boton primario" to="/resumenes">
-        Ir al panel
+      <Link className="boton primario" to={perfil ? rutaInicial(perfil) : "/"}>
+        Volver al inicio
       </Link>
     </div>
   );
@@ -527,7 +642,14 @@ export function App() {
       <Route element={<Proteccion />}>
         <Route element={<Estructura />}>
           <Route path="/limites-motoristas" element={<LimitesMotoristas />} />
-          <Route path="/administracion" element={<Administracion />} />
+          <Route
+            path="/administracion"
+            element={
+              <ProteccionAdministracion>
+                <Administracion />
+              </ProteccionAdministracion>
+            }
+          />
           <Route
             path="/almuerzos"
             element={
@@ -551,8 +673,16 @@ export function App() {
           <Route
             path="/solicitudes/nueva"
             element={
-              <ProteccionModulo permisos={["solicitud.ver", "solicitud.crear"]}>
+              <ProteccionModulo permisos={["solicitud.crear"]}>
                 <NuevaSolicitud />
+              </ProteccionModulo>
+            }
+          />
+          <Route
+            path="/mis-solicitudes"
+            element={
+              <ProteccionModulo permisos={["solicitud.ver_propias"]}>
+                <MisSolicitudes />
               </ProteccionModulo>
             }
           />
@@ -567,18 +697,17 @@ export function App() {
           <Route
             path="/ubicaciones"
             element={
-              <ProteccionModulo permisos={["ubicacion.ver"]}>
+              <ProteccionModulo
+                permisos={permisosUbicacionesYSucursales}
+                algunPermiso
+              >
                 <Ubicaciones />
               </ProteccionModulo>
             }
           />
           <Route
             path="/vehiculos"
-            element={
-              <ProteccionModulo permisos={["vehiculo.ver"]}>
-                <Vehiculos />
-              </ProteccionModulo>
-            }
+            element={<Navigate to="/motoristas" replace />}
           />
           <Route element={<ProteccionResumenes />}>
             <Route path="/resumenes" element={<Resumenes />} />
@@ -587,9 +716,9 @@ export function App() {
           <Route
             path="/reportes"
             element={
-              <ProteccionDescargas>
+              <ProteccionReportes>
                 <Reportes />
-              </ProteccionDescargas>
+              </ProteccionReportes>
             }
           />
           <Route
@@ -600,14 +729,9 @@ export function App() {
               </ProteccionModulo>
             }
           />
-          <Route
-            path="/solicitudes/:id"
-            element={
-              <ProteccionModulo permisos={["solicitud.ver"]}>
-                <DetalleSolicitud />
-              </ProteccionModulo>
-            }
-          />
+          <Route element={<ProteccionSolicitud />}>
+            <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
+          </Route>
           <Route
             path="/motoristas"
             element={
@@ -624,16 +748,7 @@ export function App() {
               </ProteccionModulo>
             }
           />
-          <Route
-            path="/usuarios/nuevo"
-            element={
-              <ProteccionModulo
-                permisos={["usuario.administrar", "rol.asignar"]}
-              >
-                <NuevoUsuario />
-              </ProteccionModulo>
-            }
-          />
+          <Route path="/usuarios/nuevo" element={<NuevoUsuario />} />
           <Route path="/mi-cuenta" element={<MiCuenta />} />
           <Route
             path="/usuarios/:id"
@@ -643,14 +758,7 @@ export function App() {
               </ProteccionModulo>
             }
           />
-          <Route
-            path="/sucursales"
-            element={
-              <ProteccionModulo permisos={["sucursal.ver"]}>
-                <Sucursales />
-              </ProteccionModulo>
-            }
-          />
+          <Route path="/sucursales" element={<SucursalesAnterior />} />
           <Route
             path="/evidencias"
             element={
@@ -659,7 +767,15 @@ export function App() {
               </ProteccionModulo>
             }
           />
-          <Route path="/modulos/:modulo" element={<ModuloAnterior />} />
+          <Route path="/modulos/sucursales" element={<SucursalesAnterior />} />
+          <Route
+            path="/modulos/:modulo"
+            element={
+              <ProteccionAdministracion>
+                <ModuloAnterior />
+              </ProteccionAdministracion>
+            }
+          />
           <Route path="/" element={<Inicio />} />
           <Route path="*" element={<NoEncontrado />} />
         </Route>

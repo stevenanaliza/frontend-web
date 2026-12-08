@@ -10,6 +10,7 @@ import {
   uuidPattern,
 } from "./admin-comunes";
 import {
+  altaUbicacionConSucursalSchema,
   empresaDetalleSchema,
   catalogoSchema,
   ubicacionGestionSchema,
@@ -26,13 +27,22 @@ import {
   useConsulta,
 } from "./componentes";
 import { EmpresaCampo, Exito, Formulario, useOperacion } from "./formularios";
-import { empresaDeConsulta, puedeElegirEmpresa } from "./permisos";
+import { ListaSucursales } from "./Sucursales";
+import { EmpresaDetalle } from "./EmpresaDetalle";
+import { HorarioAtencion, leerHorarioAtencion } from "./HorarioAtencion";
+import {
+  empresaDeConsulta,
+  permisosAltaSucursal,
+  puedeElegirEmpresa,
+  tieneTodos,
+} from "./permisos";
 
 export function Empresas() {
   const { perfil } = useAuth();
+  const [params] = useSearchParams();
   if (!puedeElegirEmpresa(perfil)) {
     return perfil?.empresa?.id ? (
-      <EmpresaPropia id={perfil.empresa.id} />
+      <EmpresaDetalle key={perfil.empresa.id} id={perfil.empresa.id} />
     ) : (
       <Vacio
         titulo="Sin empresa asignada"
@@ -40,64 +50,32 @@ export function Empresas() {
       />
     );
   }
+  const seleccionada = params.get("empresa_id");
+  if (seleccionada) {
+    const anteriores = new URLSearchParams(params);
+    anteriores.delete("empresa_id");
+    return (
+      <EmpresaDetalle
+        key={seleccionada}
+        id={seleccionada}
+        volver={`/empresas${anteriores.size ? `?${anteriores}` : ""}`}
+      />
+    );
+  }
   return <DirectorioEmpresas />;
 }
 
-function EmpresaPropia({ id }: { id: string }) {
-  const ruta = `/api/v1/organizaciones/empresas/${encodeURIComponent(id)}/`;
-  const detalle = useConsulta(
-    async (signal) =>
-      parsear(empresaDetalleSchema, await api.solicitar(ruta, { signal })),
-    ruta,
-  );
-  return (
-    <>
-      <Cabecera
-        titulo="Mi empresa"
-        texto="Información de la organización a la que pertenece tu cuenta."
-        recargar={detalle.recargar}
-        cargando={detalle.cargando}
-      />
-      {detalle.cargando ? (
-        <Cargando />
-      ) : detalle.error ? (
-        <ErrorVista error={detalle.error} reintentar={detalle.recargar} />
-      ) : detalle.datos ? (
-        <Panel titulo={detalle.datos.nombre}>
-          <p>{detalle.datos.razon_social ?? "Sin razón social registrada"}</p>
-          <p>
-            {detalle.datos.pais.nombre} ·{" "}
-            {detalle.datos.estado === "ACTIVO"
-              ? "Activa"
-              : detalle.datos.estado}
-          </p>
-          <p>
-            {detalle.datos.correo ?? "Sin correo"} ·{" "}
-            {detalle.datos.telefono ?? "Sin teléfono"}
-          </p>
-          <div className="acciones">
-            <Link className="boton secundario" to="/sucursales">
-              Sucursales
-            </Link>
-            <Link className="boton secundario" to="/motoristas">
-              Motoristas
-            </Link>
-            <Link className="boton secundario" to="/limites-motoristas">
-              Límites de motoristas
-            </Link>
-          </div>
-        </Panel>
-      ) : null}
-    </>
-  );
-}
-
 function DirectorioEmpresas() {
-  const { perfil } = useAuth();
+  const [params] = useSearchParams();
   const listado = usePaginaRemota(
     "/api/v1/organizaciones/empresas/",
     empresaDetalleSchema,
   );
+  function enlaceEmpresa(id: string) {
+    const siguiente = new URLSearchParams(params);
+    siguiente.set("empresa_id", id);
+    return `/empresas?${siguiente}`;
+  }
   return (
     <>
       <Cabecera
@@ -106,11 +84,6 @@ function DirectorioEmpresas() {
         recargar={listado.recargar}
         cargando={listado.cargando}
       />
-      <p className="aviso">
-        El alta y la edición de los datos de empresa requieren la administración
-        del servicio. Los límites de motoristas se configuran por separado según
-        tus permisos.
-      </p>
       <Panel titulo="Empresas de tu alcance">
         <TablaRemota consulta={listado} tituloVacio="Sin empresas visibles">
           {(items) => (
@@ -179,30 +152,13 @@ function DirectorioEmpresas() {
                         )}
                       </td>
                       <td>
-                        <div className="acciones">
-                          <Link
-                            className="boton secundario"
-                            to={`/limites-motoristas?empresa_id=${encodeURIComponent(e.id)}`}
-                          >
-                            Límites de motoristas
-                          </Link>
-                          {[
-                            ["sucursal.ver", "sucursales", "Sucursales"],
-                            ["ubicacion.ver", "ubicaciones", "Ubicaciones"],
-                            ["vehiculo.ver", "vehiculos", "Vehículos"],
-                          ].map(
-                            ([permiso, ruta, nombre]) =>
-                              perfil?.permisos.includes(permiso) && (
-                                <Link
-                                  className="boton secundario"
-                                  key={ruta}
-                                  to={`/${ruta}?empresa_id=${encodeURIComponent(e.id)}`}
-                                >
-                                  {nombre}
-                                </Link>
-                              ),
-                          )}
-                        </div>
+                        <Link
+                          className="boton secundario"
+                          to={enlaceEmpresa(e.id)}
+                          aria-label={`Ver resumen de ${e.nombre}`}
+                        >
+                          Ver resumen
+                        </Link>
                       </td>
                     </tr>
                   ))}
@@ -220,60 +176,171 @@ export function Ubicaciones() {
   const { perfil } = useAuth();
   const [params, setParams] = useSearchParams();
   const empresa = empresaDeConsulta(perfil, params.get("empresa_id"));
-  const [nueva, setNueva] = useState(params.get("crear") === "1");
+  const puedeVerUbicaciones =
+    perfil?.permisos.includes("ubicacion.ver") === true;
+  const puedeVerSucursales = perfil?.permisos.includes("sucursal.ver") === true;
+  const puedeCrearUbicacion =
+    puedeVerUbicaciones &&
+    perfil?.permisos.includes("ubicacion.crear") === true;
+  const altaAbierta = params.get("crear") === "1" && puedeCrearUbicacion;
+  function cambiarAlta(abrir: boolean) {
+    const siguiente = new URLSearchParams(params);
+    siguiente.delete("crear");
+    siguiente.delete("vincular");
+    siguiente.delete("tipo");
+    if (abrir) siguiente.set("crear", "1");
+    if (siguiente.toString() === params.toString()) return;
+    setParams(siguiente, { replace: true });
+  }
   return (
     <>
       <Cabecera
-        titulo="Ubicaciones"
-        texto="Registra direcciones y autoriza su uso como origen o destino para cada empresa."
+        titulo="Ubicaciones y sucursales"
+        texto="Registra sedes y direcciones y gestiona su uso como origen o destino."
         accion={
-          empresa && perfil?.permisos.includes("ubicacion.crear") ? (
+          empresa &&
+          puedeCrearUbicacion && (
             <button
               className="boton primario"
-              onClick={() => setNueva((v) => !v)}
+              aria-expanded={altaAbierta}
+              onClick={() => cambiarAlta(!altaAbierta)}
             >
               Crear ubicación
             </button>
-          ) : undefined
+          )
         }
       />
       <EmpresaCampo
         valor={empresa}
         cambiar={(id) => {
-          setParams({ empresa_id: id });
-          setNueva(false);
+          const siguiente = new URLSearchParams(params);
+          siguiente.set("empresa_id", id);
+          siguiente.delete("pagina");
+          siguiente.delete("pagina_sucursales");
+          setParams(siguiente, { replace: true });
         }}
       />
       {empresa && (
-        <GestionUbicaciones
+        <GestionSedes
           key={empresa}
           empresa={empresa}
-          nueva={nueva && Boolean(perfil?.permisos.includes("ubicacion.crear"))}
-          cerrar={() => setNueva(false)}
+          altaAbierta={altaAbierta}
+          iniciarComoSucursal={params.get("tipo") === "SUCURSAL"}
+          puedeVerUbicaciones={puedeVerUbicaciones}
+          puedeVerSucursales={puedeVerSucursales}
+          cerrar={() => cambiarAlta(false)}
         />
       )}
     </>
   );
 }
-function GestionUbicaciones({
+function GestionSedes({
   empresa,
-  nueva,
+  altaAbierta,
+  iniciarComoSucursal,
+  puedeVerUbicaciones,
+  puedeVerSucursales,
   cerrar,
 }: {
   empresa: string;
-  nueva: boolean;
+  altaAbierta: boolean;
+  iniciarComoSucursal: boolean;
+  puedeVerUbicaciones: boolean;
+  puedeVerSucursales: boolean;
   cerrar: () => void;
 }) {
-  const { perfil } = useAuth();
-  const [seleccion, setSeleccion] = useState<UbicacionGestion | null>(null);
   const [mensaje, setMensaje] = useState("");
-  const listado = usePaginaRemota(
-    "/api/v1/ubicaciones/",
-    ubicacionGestionSchema,
-    { empresa_id: empresa },
-  );
+  const [revision, setRevision] = useState(0);
   function guardada(texto: string) {
     cerrar();
+    setMensaje(texto);
+    setRevision((anterior) => anterior + 1);
+  }
+  return (
+    <>
+      {mensaje && <Exito>{mensaje}</Exito>}
+      {altaAbierta && (
+        <NuevaUbicacion
+          key={String(iniciarComoSucursal)}
+          empresa={empresa}
+          iniciarComoSucursal={iniciarComoSucursal}
+          cerrar={cerrar}
+          guardada={guardada}
+        />
+      )}
+      {puedeVerUbicaciones && (
+        <DirectorioUbicaciones
+          key={revision}
+          empresa={empresa}
+          cerrarAlta={cerrar}
+          altaAbierta={altaAbierta}
+        />
+      )}
+      {!puedeVerUbicaciones && puedeVerSucursales && (
+        <ListaSucursales empresa={empresa} />
+      )}
+    </>
+  );
+}
+const categoriasUbicacion = [
+  { codigo: "", nombre: "Todas" },
+  { codigo: "SUCURSAL", nombre: "Sucursales" },
+  { codigo: "EMPRESA_TRANSPORTE", nombre: "Empresas de transporte" },
+  { codigo: "CLINICA_REFERENCIA", nombre: "Clínicas de referencia" },
+];
+
+function DirectorioUbicaciones({
+  empresa,
+  cerrarAlta,
+  altaAbierta,
+}: {
+  empresa: string;
+  cerrarAlta: () => void;
+  altaAbierta: boolean;
+}) {
+  const { perfil } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [seleccion, setSeleccion] = useState<UbicacionGestion | null>(null);
+  const [mensaje, setMensaje] = useState("");
+  const categoria =
+    categoriasUbicacion.find((c) => c.codigo === params.get("categoria")) ??
+    categoriasUbicacion[0];
+  const prefijoPagina =
+    categoria.codigo === "SUCURSAL" &&
+    !params.has("pagina") &&
+    params.has("pagina_sucursales")
+      ? "sucursales"
+      : "";
+  const esquema = categoria.codigo
+    ? ubicacionGestionSchema.refine(
+        (u) => u.ubicacion.tipo_ubicacion.codigo === categoria.codigo,
+        { path: ["ubicacion", "tipo_ubicacion", "codigo"] },
+      )
+    : ubicacionGestionSchema;
+  const remoto = usePaginaRemota(
+    "/api/v1/ubicaciones/",
+    esquema,
+    { empresa_id: empresa, tipo_codigo: categoria.codigo },
+    prefijoPagina,
+  );
+  const listado = {
+    ...remoto,
+    cambiar(nueva: number) {
+      setSeleccion(null);
+      remoto.cambiar(nueva);
+    },
+  };
+  function elegirCategoria(codigo: string) {
+    if (codigo === categoria.codigo) return;
+    const siguiente = new URLSearchParams(params);
+    if (codigo) siguiente.set("categoria", codigo);
+    else siguiente.delete("categoria");
+    siguiente.delete("pagina");
+    siguiente.delete("pagina_sucursales");
+    setSeleccion(null);
+    setParams(siguiente);
+  }
+  function guardada(texto: string) {
     setSeleccion(null);
     setMensaje(texto);
     listado.recargar();
@@ -281,17 +348,6 @@ function GestionUbicaciones({
   return (
     <>
       {mensaje && <Exito>{mensaje}</Exito>}
-      {nueva && (
-        <NuevaUbicacion
-          empresa={empresa}
-          cerrar={cerrar}
-          guardada={() =>
-            guardada(
-              "Ubicación registrada. Su estado de autorización figura en el directorio.",
-            )
-          }
-        />
-      )}
       <Panel
         titulo="Directorio de ubicaciones"
         extra={
@@ -304,9 +360,30 @@ function GestionUbicaciones({
           </button>
         }
       >
+        <div
+          className="ubicaciones-categorias"
+          role="group"
+          aria-label="Categorías de ubicaciones"
+        >
+          {categoriasUbicacion.map((c) => (
+            <button
+              key={c.codigo}
+              type="button"
+              className="boton"
+              aria-pressed={c.codigo === categoria.codigo}
+              onClick={() => elegirCategoria(c.codigo)}
+            >
+              {c.nombre}
+            </button>
+          ))}
+        </div>
         <TablaRemota
           consulta={listado}
-          tituloVacio="Sin ubicaciones registradas en esta empresa"
+          tituloVacio={
+            categoria.codigo
+              ? "Sin ubicaciones registradas en esta categoría"
+              : "Sin ubicaciones registradas en esta empresa"
+          }
         >
           {(items) => (
             <div
@@ -327,7 +404,7 @@ function GestionUbicaciones({
                 </thead>
                 <tbody>
                   {items.map((u) => {
-                    const abierta = seleccion?.id === u.id;
+                    const abierta = !altaAbierta && seleccion?.id === u.id;
                     const panelId = `gestion-${u.id}`;
                     return (
                       <Fragment key={u.id}>
@@ -387,7 +464,7 @@ function GestionUbicaciones({
                                 aria-controls={panelId}
                                 onClick={() => {
                                   setSeleccion(abierta ? null : u);
-                                  cerrar();
+                                  cerrarAlta();
                                 }}
                               >
                                 {abierta
@@ -465,15 +542,19 @@ function UsosUbicacion({
 }
 function NuevaUbicacion({
   empresa,
+  iniciarComoSucursal,
   cerrar,
   guardada,
 }: {
   empresa: string;
+  iniciarComoSucursal: boolean;
   cerrar: () => void;
-  guardada: () => void;
+  guardada: (mensaje: string) => void;
 }) {
   const { perfil } = useAuth();
   const operacion = useOperacion();
+  const [tipoElegido, setTipoElegido] = useState<string | null>(null);
+  const puedeCrearSucursal = perfil && tieneTodos(perfil, permisosAltaSucursal);
   const tipos = useConsulta(
     async (signal) =>
       parsear(
@@ -482,6 +563,14 @@ function NuevaUbicacion({
       ),
     "tipos-ubicacion",
   );
+  const catalogoTipos = tipos.datos?.resultados;
+  const tipoSucursal = catalogoTipos?.find(
+    (tipo) => tipo.codigo === "SUCURSAL",
+  );
+  const tipoId =
+    tipoElegido ??
+    (iniciarComoSucursal && puedeCrearSucursal ? (tipoSucursal?.id ?? "") : "");
+  const esSucursal = Boolean(tipoSucursal && tipoId === tipoSucursal.id);
   const paisEmpresa = useConsulta(
     async (signal) =>
       perfil?.permisos.includes("empresa.ver")
@@ -500,7 +589,10 @@ function NuevaUbicacion({
       titulo="Registrar ubicación"
       operacion={operacion}
       cancelar={cerrar}
-      textoGuardar="Registrar ubicación"
+      textoGuardar={
+        esSucursal ? "Crear sucursal y ubicación" : "Registrar ubicación"
+      }
+      camposIds={{ sucursal: "alta-datos-sucursal" }}
       aviso={
         <p className="ayuda-form">
           Introduce la dirección y sus coordenadas. El departamento permite
@@ -514,11 +606,10 @@ function NuevaUbicacion({
           throw new ApiError(400, {
             pais_id: ["Indica el país de la ubicación."],
           });
-        if (
-          !tipos.datos?.resultados.some(
-            (t) => t.id === datos.get("tipo_ubicacion_id"),
-          )
-        )
+        const tipo = catalogoTipos?.find(
+          (t) => t.id === datos.get("tipo_ubicacion_id"),
+        );
+        if (!tipo || (tipo.codigo === "SUCURSAL" && !puedeCrearSucursal))
           throw new ApiError(400, {
             tipo_ubicacion_id: ["Selecciona un tipo disponible."],
           });
@@ -526,36 +617,58 @@ function NuevaUbicacion({
           throw new ApiError(400, {
             permite_origen: ["Habilita al menos origen o destino."],
           });
-        parsear(
-          ubicacionGestionSchema,
-          await api.solicitar("/api/v1/ubicaciones/", {
-            method: "POST",
-            body: JSON.stringify({
-              empresa_id: empresa,
-              pais_id: pais,
-              tipo_ubicacion_id: datos.get("tipo_ubicacion_id"),
-              origen: "REGISTRADA_USUARIO",
-              ...Object.fromEntries(
-                [
-                  "nombre",
-                  "direccion",
-                  "latitud",
-                  "longitud",
-                  "departamento",
-                  "municipio",
-                  "ciudad",
-                  "colonia",
-                  "telefono",
-                  "nombre_contacto",
-                  "instrucciones",
-                ].map((c) => [c, String(datos.get(c) ?? "").trim() || null]),
-              ),
-              permite_origen: datos.has("permite_origen"),
-              permite_destino: datos.has("permite_destino"),
-            }),
+        const respuesta = await api.solicitar("/api/v1/ubicaciones/", {
+          method: "POST",
+          body: JSON.stringify({
+            empresa_id: empresa,
+            pais_id: pais,
+            tipo_ubicacion_id: tipo.id,
+            origen: "REGISTRADA_USUARIO",
+            ...Object.fromEntries(
+              [
+                "nombre",
+                "direccion",
+                "latitud",
+                "longitud",
+                "departamento",
+                "municipio",
+                "ciudad",
+                "colonia",
+                "telefono",
+                "nombre_contacto",
+                "instrucciones",
+              ].map((c) => [c, String(datos.get(c) ?? "").trim() || null]),
+            ),
+            permite_origen: datos.has("permite_origen"),
+            permite_destino: datos.has("permite_destino"),
+            ...(tipo.codigo === "SUCURSAL"
+              ? {
+                  sucursal: {
+                    codigo:
+                      String(datos.get("sucursal.codigo") ?? "").trim() ||
+                      undefined,
+                    correo:
+                      String(datos.get("sucursal.correo") ?? "").trim() ||
+                      undefined,
+                  },
+                }
+              : {}),
           }),
-        );
-        guardada();
+        });
+        if (tipo.codigo === "SUCURSAL") {
+          const { sucursal } = parsear(
+            altaUbicacionConSucursalSchema,
+            respuesta,
+          );
+          guardada(
+            `Sucursal ${sucursal.nombre} creada con su ubicación.${sucursal.codigo ? ` Código ${sucursal.codigo}.` : ""}`,
+          );
+        } else {
+          parsear(ubicacionGestionSchema, respuesta);
+          guardada(
+            "Ubicación registrada. Su estado de autorización figura en el directorio.",
+          );
+        }
       }}
     >
       {tipos.cargando && <Cargando texto="Consultando tipos de ubicación…" />}
@@ -597,13 +710,18 @@ function NuevaUbicacion({
           <select
             id="tipo_ubicacion_id"
             name="tipo_ubicacion_id"
-            defaultValue=""
+            value={tipoId}
+            onChange={(evento) => setTipoElegido(evento.target.value)}
             required
             aria-describedby="tipo_ubicacion_id-error"
           >
             <option value="">Selecciona un tipo</option>
-            {tipos.datos?.resultados.map((t) => (
-              <option key={t.id} value={t.id}>
+            {catalogoTipos?.map((t) => (
+              <option
+                key={t.id}
+                value={t.id}
+                disabled={t.codigo === "SUCURSAL" && !puedeCrearSucursal}
+              >
                 {t.nombre}
               </option>
             ))}
@@ -679,6 +797,35 @@ function NuevaUbicacion({
           error={operacion.error}
         />
       </div>
+      {esSucursal && (
+        <section
+          className="bloque-form"
+          id="alta-datos-sucursal"
+          aria-labelledby="alta-sucursal-titulo"
+          tabIndex={-1}
+        >
+          <h3 id="alta-sucursal-titulo">Datos de la sucursal</h3>
+          <p className="ayuda-form">
+            La sucursal usará el nombre y el teléfono de la ubicación.
+          </p>
+          <ErrorCampo campo="sucursal" error={operacion.error} />
+          <div className="form-grid">
+            <Campo
+              nombre="sucursal.codigo"
+              etiqueta="Código de sucursal (opcional)"
+              maxLength={64}
+              error={operacion.error}
+            />
+            <Campo
+              nombre="sucursal.correo"
+              etiqueta="Correo de sucursal (opcional)"
+              type="email"
+              maxLength={254}
+              error={operacion.error}
+            />
+          </div>
+        </section>
+      )}
       <UsosUbicacion error={operacion.error} />
     </Formulario>
   );
@@ -785,6 +932,7 @@ function EditarUbicacion({
       operacion={operacion}
       cancelar={cerrar}
       textoGuardar="Guardar datos"
+      camposIds={{ horario_atencion: `${ids}-horario` }}
       aviso={
         <p className="ayuda-form">
           Actualiza únicamente la información que necesite corrección. La
@@ -822,27 +970,11 @@ function EditarUbicacion({
         const pais = String(datos.get("pais_id") ?? u.ubicacion.pais.id);
         if (pais !== u.ubicacion.pais.id) cambios.pais_id = pais;
 
-        const horarioTexto = String(datos.get("horario_atencion") ?? "").trim();
-        let horario: Record<string, unknown> | null = null;
-        if (horarioTexto) {
-          try {
-            const valor: unknown = JSON.parse(horarioTexto);
-            if (!valor || typeof valor !== "object" || Array.isArray(valor))
-              throw new Error();
-            horario = valor as Record<string, unknown>;
-          } catch {
-            throw new ApiError(400, {
-              horario_atencion: [
-                'Escribe un objeto JSON válido, por ejemplo {"lunes":"08:00-17:00"}.',
-              ],
-            });
-          }
-        }
-        if (
-          JSON.stringify(horario) !==
-          JSON.stringify(u.ubicacion.horario_atencion ?? null)
-        )
-          cambios.horario_atencion = horario;
+        const horario = leerHorarioAtencion(
+          datos,
+          u.ubicacion.horario_atencion,
+        );
+        if (horario !== undefined) cambios.horario_atencion = horario;
 
         if (Object.keys(cambios).length === 1)
           throw new ApiError(400, {
@@ -1004,29 +1136,12 @@ function EditarUbicacion({
           defaultValue={u.ubicacion.instrucciones ?? ""}
           error={operacion.error}
         />
-        <label className="campo-form campo-ancho" htmlFor={`${ids}-horario`}>
-          Horario de atención (JSON)
-          <textarea
-            id={`${ids}-horario`}
-            name="horario_atencion"
-            defaultValue={
-              u.ubicacion.horario_atencion
-                ? JSON.stringify(u.ubicacion.horario_atencion, null, 2)
-                : ""
-            }
-            placeholder={'{"lunes":"08:00-17:00"}'}
-            aria-describedby={`${ids}-horario-ayuda ${ids}-horario-error`}
-          />
-          <small id={`${ids}-horario-ayuda`}>
-            Déjalo vacío si no existe un horario registrado.
-          </small>
-          <ErrorCampo
-            campo="horario_atencion"
-            error={operacion.error}
-            id={`${ids}-horario-error`}
-          />
-        </label>
       </div>
+      <HorarioAtencion
+        id={`${ids}-horario`}
+        horario={u.ubicacion.horario_atencion}
+        error={operacion.error}
+      />
     </Formulario>
   );
 }

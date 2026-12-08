@@ -6,82 +6,32 @@
   font-size: 13px;
   line-height: 1.7;
 }
-.monitor-avisos {
-  margin: 20px 0;
-}
-.monitor-detalle-avisos > summary {
-  margin: 12px 20px;
-  padding: 10px 0;
-  cursor: pointer;
-  font-weight: 600;
-}
-.monitor-avisos > .ayuda-form,
-.monitor-avisos > [role="status"] {
-  margin: 12px 20px;
-}
-.monitor-lista-avisos {
-  list-style: none;
-  padding: 0 20px;
-  margin: 0;
-}
-.monitor-lista-avisos li {
-  border-top: 1px solid #dce2eb;
-  padding: 16px 0;
-  overflow-wrap: anywhere;
-}
-.monitor-lista-avisos p {
-  margin: 8px 0;
-}
-.monitor-lista-avisos time {
-  font-size: 13px;
-  color: var(--muted);
-}
-.monitor-acciones-aviso {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 12px;
-}
-.monitor-lista-avisos .aviso-desvio {
-  border-left: 3px solid #ac741a;
-  padding-left: 12px;
-}
 .monitor-actualizacion svg {
   flex-shrink: 0;
   margin-top: 3px;
 }
-.monitor-explicacion {
-  margin: 10px 0 22px;
-}
 .monitor-busqueda {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin: 0 0 20px;
+  grid-area: filtros;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: end;
+  min-width: 0;
 }
 .monitor-busqueda label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  min-width: 0;
   font-size: 13px;
 }
-.monitor-busqueda input {
-  flex: 1 1 230px;
-  max-width: 360px;
-  width: 100%;
+.monitor-busqueda label > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .monitor-busqueda p {
+  grid-column: 1 / -1;
   font-size: 13px;
   color: var(--muted);
-  margin: 0 0 0 auto;
-}
-.monitor-busqueda .monitor-filtro-almuerzo {
-  flex: 0 1 210px;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
+  margin: 0;
 }
 .monitor-almuerzo {
   margin-top: 14px;
@@ -89,12 +39,20 @@
 .monitor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-areas: "mapa ficha" "filtros ficha" "lista ficha";
+  grid-template-rows: auto auto 1fr;
   gap: 22px;
   align-items: start;
+  margin: 16px 0 24px;
 }
-.monitor-columna,
-.monitor-detalle {
+.monitor-panel-mapa {
+  grid-area: mapa;
   min-width: 0;
+}
+.monitor-detalle {
+  grid-area: ficha;
+  min-width: 0;
+  scroll-margin-top: 76px;
 }
 .monitor-mapa {
   height: clamp(360px, 65dvh, 620px);
@@ -172,11 +130,11 @@
   min-width: 48px;
   min-height: 48px;
   padding: 10px;
-  border: 3px solid white;
-  box-shadow: 0 2px 8px #20355140;
+  border: 3px solid var(--on-action);
+  box-shadow: 0 2px 8px var(--floating-shadow);
   border-radius: 24px;
-  background: var(--primary);
-  color: white;
+  background: var(--primary-fill);
+  color: var(--on-action);
   cursor: pointer;
 }
 .monitor-pin span {
@@ -190,7 +148,7 @@
   white-space: nowrap;
 }
 .monitor-pin.antiguo {
-  background: var(--warning);
+  background: var(--warning-fill);
 }
 .monitor-pin.seleccionado {
   outline: 3px solid var(--secondary);
@@ -200,7 +158,8 @@
   flex-shrink: 0;
 }
 .monitor-lista-contenedor {
-  margin-top: 22px;
+  grid-area: lista;
+  min-width: 0;
 }
 .monitor-lista {
   padding: 0;
@@ -227,7 +186,7 @@
 }
 .monitor-lista button:hover,
 .monitor-lista button[aria-pressed="true"] {
-  background: #edf1f7;
+  background: var(--blue-soft);
 }
 .monitor-lista button:focus-visible {
   outline-offset: -3px;
@@ -270,12 +229,22 @@
   margin: 0 0 22px;
   border-bottom: 1px solid var(--border);
 }
-.monitor-datos dt {
+.monitor-resumen-ficha {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 0 16px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.monitor-datos dt,
+.monitor-resumen-ficha dt {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.6;
 }
-.monitor-datos dd {
+.monitor-datos dd,
+.monitor-resumen-ficha dd {
   margin: 5px 0 0;
   font-size: 14px;
   font-weight: 600;
@@ -317,32 +286,32 @@
 }
 @media (max-width: 1100px) {
   .monitor-layout {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .monitor-detalle-sin-seleccion {
+    display: none;
   }
   .monitor-datos {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
-  .monitor-busqueda .monitor-filtro-almuerzo {
-    flex-basis: 100%;
-  }
   .monitor-busqueda {
-    align-items: stretch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .monitor-busqueda input {
-    flex-basis: 100%;
-    max-width: none;
+  .monitor-busqueda label:first-child {
+    grid-column: 1 / -1;
   }
   .monitor-busqueda p {
-    margin-left: 0;
     line-height: 1.7;
   }
   .monitor-datos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .monitor-mapa {
-    height: clamp(320px, 60dvh, 460px);
+    height: clamp(300px, 54dvh, 420px);
   }
   .monitor-leyenda,
   .monitor-ficha-contenido {

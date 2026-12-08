@@ -10,6 +10,8 @@ import {
   motorista,
   perfil,
   resumen,
+  resumenEmpresa,
+  serieEntregasPara,
   solicitud,
   sucursal,
   tokens,
@@ -59,6 +61,7 @@ const perfilPrueba = {
 };
 const usuarioPrueba = {
   ...usuario,
+  empresa_id: empresa,
   nombres: "María Fernanda",
   apellidos: "Administradora de Operaciones Regionales",
   correo: perfilPrueba.usuario.correo,
@@ -112,8 +115,17 @@ export async function prepararResponsive(page: Page) {
     if (ruta.endsWith("iniciar-sesion/")) return responder(tokens);
     if (ruta.endsWith("mi-perfil/")) return responder(perfilPrueba);
     if (ruta.endsWith("cerrar-sesion/")) return route.fulfill({ status: 204 });
-    if (ruta.endsWith("/repartidores/resumenes/")) return responder(lista);
+    if (ruta.endsWith("/repartidores/resumenes/")) {
+      const fecha = url.searchParams.get("fecha_operativa");
+      return responder(
+        fecha
+          ? { ...lista, resultados: [{ ...resumen, fecha_operativa: fecha }] }
+          : lista,
+      );
+    }
     if (ruta.endsWith("/resumen/")) return responder(resumen);
+    if (ruta.endsWith("/reportes/motoristas/entregas/"))
+      return responder(serieEntregasPara(url.searchParams));
     if (ruta.endsWith("/temperaturas/")) return responder(lecturas);
     if (ruta.endsWith("/limites-motoristas/"))
       return responder({
@@ -126,6 +138,10 @@ export async function prepararResponsive(page: Page) {
       return responder(pagina([empresaDatos]));
     if (ruta === `/api/v1/organizaciones/empresas/${empresa}/`)
       return responder(empresaDatos);
+    if (
+      ruta === `/api/v1/organizaciones/empresas/${empresa}/resumen-operativo/`
+    )
+      return responder({ ...resumenEmpresa, empresa_id: empresa });
     if (ruta.includes("/sucursales/"))
       return responder(pagina([{ ...sucursal, nombre: nombreLargo }]));
     if (ruta.endsWith("/ubicaciones/tipos/"))
@@ -175,6 +191,8 @@ export async function prepararResponsive(page: Page) {
     if (ruta === `/api/v1/usuarios/${usuario.id}/`)
       return responder(usuarioPrueba);
     if (ruta === "/api/v1/vehiculos/") return responder(pagina([moto]));
+    if (ruta === `/api/v1/repartidores/${resumen.repartidor.id}/`)
+      return responder({ ...motorista, id: resumen.repartidor.id });
     if (
       ruta === "/api/v1/repartidores/" ||
       ruta.endsWith("/repartidores/disponibles/")
@@ -246,10 +264,20 @@ export async function cargarPantalla(page: Page, ruta: string) {
     await page
       .getByRole("button", { name: "Editar límites compartidos" })
       .click();
+  if (ruta === "/empresas")
+    await expect(
+      page.getByRole("region", { name: "Entregas por motorista" }),
+    ).toBeVisible();
+  if (ruta === "/reportes")
+    await expect(
+      page.getByRole("img", {
+        name: "Gráfico de líneas de entregas acumuladas por fecha",
+      }),
+    ).toBeVisible();
   if (ruta === "/solicitudes/nueva") {
-    await page
-      .getByRole("combobox", { name: "Modalidad", exact: true })
-      .selectOption("ENTRE_SUCURSALES");
+    await expect(
+      page.getByText("Entre sucursales", { exact: true }),
+    ).toBeVisible();
     await page
       .getByLabel("Sucursal de origen")
       .selectOption(opciones.origenes[0].ubicacion.id);

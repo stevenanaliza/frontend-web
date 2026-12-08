@@ -12,6 +12,7 @@ async function preparar(
     red = false,
     global = false,
     sucursal = false,
+    limiteOrdenes = false,
     errorGuardar = 0,
     inexistente = false,
   } = {},
@@ -19,12 +20,19 @@ async function preparar(
   const peticiones: { ruta: string; metodo: string; cuerpo: any }[] = [];
   const valores: Record<
     string,
-    { limite_tubos: number; limite_frascos: number; limite_solicitudes: number }
+    {
+      limite_tubos: number;
+      limite_frascos: number;
+      limite_solicitudes: number;
+      limite_ordenes?: number;
+    }
   > = {
     [empresa]: { limite_tubos: 20, limite_frascos: 20, limite_solicitudes: 5 },
     [otra]: { limite_tubos: 40, limite_frascos: 40, limite_solicitudes: 4 },
     RED: { limite_tubos: 20, limite_frascos: 20, limite_solicitudes: 5 },
   };
+  if (limiteOrdenes)
+    for (const limites of Object.values(valores)) limites.limite_ordenes = 30;
   const paginar = (resultados: unknown[]) => ({
     conteo: resultados.length,
     pagina_siguiente: null,
@@ -74,7 +82,7 @@ async function preparar(
         if (errorGuardar)
           return responder(
             {
-              limite_solicitudes: [
+              [limiteOrdenes ? "limite_ordenes" : "limite_solicitudes"]: [
                 "El cupo no puede reducirse con la carga comprometida.",
               ],
             },
@@ -84,6 +92,7 @@ async function preparar(
           limite_tubos: cuerpo.limite_tubos,
           limite_frascos: cuerpo.limite_frascos,
           limite_solicitudes: cuerpo.limite_solicitudes,
+          ...(limiteOrdenes && { limite_ordenes: cuerpo.limite_ordenes }),
         };
       }
       return responder(
@@ -134,6 +143,9 @@ test("Corporate configura una empresa, conserva otras y refresca los cupos consu
   await page
     .getByRole("button", { name: "Editar límites compartidos" })
     .click();
+  await expect(page.getByLabel("Límite de órdenes por motorista")).toHaveCount(
+    0,
+  );
   await page.getByLabel("Límite de tubos por motorista").fill("25");
   await page.getByLabel("Límite de frascos por motorista").fill("12");
   await page.getByLabel("Límite de solicitudes por motorista").fill("3");
@@ -159,6 +171,67 @@ test("Corporate configura una empresa, conserva otras y refresca los cupos consu
   expect(
     peticiones.filter((p) => p.metodo === "PATCH").map((p) => p.ruta),
   ).toEqual([`/api/v1/organizaciones/empresas/${empresa}/limites-motoristas/`]);
+  expect(
+    peticiones.find((p) => p.metodo === "PATCH")?.cuerpo,
+  ).not.toHaveProperty("limite_ordenes");
+});
+test("Corporate guarda un cupo de órdenes independiente de las solicitudes activas", async ({
+  page,
+}) => {
+  const { peticiones, valores } = await preparar(page, { limiteOrdenes: true });
+  await page.setViewportSize({ width: 375, height: 1000 });
+  await page.goto("/limites-motoristas");
+  await expect(
+    page.getByText("Órdenes por motorista", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Editar límites compartidos" })
+    .click();
+  const ordenes = page.getByRole("spinbutton", {
+    name: "Límite de órdenes por motorista",
+  });
+  await expect(ordenes).toHaveValue("30");
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+  await ordenes.fill("42");
+  await page
+    .getByRole("button", { name: "Guardar límites", exact: true })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Límites actualizados" }),
+  ).toContainText("42 órdenes");
+  expect(peticiones.find((p) => p.metodo === "PATCH")?.cuerpo).toMatchObject({
+    limite_ordenes: 42,
+    limite_solicitudes: 5,
+  });
+  expect(valores[otra].limite_ordenes).toBe(30);
+});
+test("muestra el conflicto de carga comprometida en el campo de órdenes", async ({
+  page,
+}) => {
+  const { peticiones } = await preparar(page, {
+    limiteOrdenes: true,
+    errorGuardar: 409,
+  });
+  await page.goto("/limites-motoristas");
+  await page
+    .getByRole("button", { name: "Editar límites compartidos" })
+    .click();
+  const ordenes = page.getByRole("spinbutton", {
+    name: "Límite de órdenes por motorista",
+  });
+  await ordenes.fill("2");
+  await page
+    .getByRole("button", { name: "Guardar límites", exact: true })
+    .click();
+  await expect(page.locator("#limite_ordenes-error")).toContainText(
+    "carga comprometida",
+  );
+  await expect(ordenes).toHaveValue("2");
+  expect(peticiones.filter((p) => p.metodo === "PATCH")).toHaveLength(1);
 });
 test("un alcance de sucursal consulta pero no edita la configuración de empresa", async ({
   page,
@@ -179,18 +252,23 @@ test("un alcance de sucursal consulta pero no edita la configuración de empresa
 test("Network usa una única configuración general y exige permiso global para editar", async ({
   page,
 }) => {
-  const { peticiones } = await preparar(page, { red: true, global: true });
+  const { peticiones } = await preparar(page, {
+    red: true,
+    global: true,
+    limiteOrdenes: true,
+  });
   await page.goto("/limites-motoristas?alcance=RED");
   await page
     .getByRole("button", { name: "Editar límites compartidos" })
     .click();
   await page.getByLabel("Límite de tubos por motorista").fill("28");
+  await page.getByLabel("Límite de órdenes por motorista").fill("35");
   await page
     .getByRole("button", { name: "Guardar límites", exact: true })
     .click();
   await expect(
     page.getByRole("status").filter({ hasText: "Límites actualizados" }),
-  ).toContainText("28 tubos");
+  ).toContainText("35 órdenes, 28 tubos");
   expect(
     peticiones.filter((p) => p.metodo === "PATCH").map((p) => p.ruta),
   ).toEqual([rutaRed]);

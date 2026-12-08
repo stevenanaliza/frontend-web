@@ -1,7 +1,6 @@
 import {
   useEffect,
   useRef,
-  useState,
   useId,
   type FormEvent,
   type ReactNode,
@@ -11,7 +10,6 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { puedeElegirEmpresa } from "./permisos";
 import { api, consulta, parsear } from "./api";
-import { empresaSchema } from "./contratos-admin";
 import { paginaSchema } from "./contratos";
 import {
   Cargando,
@@ -73,13 +71,16 @@ export function usePaginaRemota<T>(
   schema: z.ZodType<T>,
   filtros: Record<string, string | number> = {},
   prefijo = "",
+  tamanoFijo?: number,
 ) {
   const nombrePagina = prefijo ? `pagina_${prefijo}` : "pagina";
   const [params, setParams] = useSearchParams();
   const pagina = Math.max(1, Math.trunc(Number(params.get(nombrePagina)) || 1));
-  const tamano = [20, 50, 100].includes(Number(params.get("tamano_pagina")))
-    ? Number(params.get("tamano_pagina"))
-    : 20;
+  const tamano =
+    tamanoFijo ??
+    ([20, 50, 100].includes(Number(params.get("tamano_pagina")))
+      ? Number(params.get("tamano_pagina"))
+      : 20);
   const url = `${ruta}${consulta({ ...filtros, pagina, tamano_pagina: tamano })}`;
   const resultado = useConsulta(
     async (signal) =>
@@ -153,7 +154,9 @@ export function Filtros({
         clave === "empresa_id" &&
         String(valor) !== (params.get("empresa_id") ?? "")
       )
-        ["grupo", "nombre_grupo"].forEach((k) => siguientes.delete(k));
+        ["grupo", "nombre_grupo", "sucursal_id", "nombre_sucursal"].forEach(
+          (k) => siguientes.delete(k),
+        );
       if (valor === "") siguientes.delete(clave);
       else siguientes.set(clave, String(valor));
     });
@@ -262,69 +265,5 @@ export function Campo({
       />
       <ErrorCampo error={error} campo={nombre} id={`${id}-error`} />
     </label>
-  );
-}
-export function SelectorEmpresa({
-  seleccionar,
-}: {
-  seleccionar: (id: string) => void;
-}) {
-  const { perfil } = useAuth();
-  const [id, setId] = useState("");
-  if (!puedeElegirEmpresa(perfil)) {
-    return (
-      <section className="panel selector-empresa">
-        <h2>Empresa</h2>
-        <p>{perfil?.empresa?.nombre ?? "No tienes empresa asignada."}</p>
-      </section>
-    );
-  }
-  return (
-    <section className="panel selector-empresa">
-      <h2>Selecciona la empresa</h2>
-      <p>Consulta sus sucursales dentro de tu alcance autorizado.</p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          seleccionar(id);
-        }}
-      >
-        <Campo
-          nombre="empresa_id"
-          etiqueta="ID de empresa"
-          value={id}
-          onChange={(event) => setId(event.target.value)}
-          pattern={uuidPattern}
-          required
-        />
-        <button className="boton primario">Consultar sucursales</button>
-      </form>
-      {perfil?.permisos.includes("empresa.ver") && (
-        <Empresas seleccionar={seleccionar} />
-      )}
-    </section>
-  );
-}
-function Empresas({ seleccionar }: { seleccionar: (id: string) => void }) {
-  const listado = usePaginaRemota(
-    "/api/v1/organizaciones/empresas/",
-    empresaSchema,
-  );
-  return (
-    <TablaRemota consulta={listado}>
-      {(empresas) => (
-        <div className="lista-empresas">
-          {empresas.map((empresa) => (
-            <button
-              key={empresa.id}
-              className="boton secundario"
-              onClick={() => seleccionar(empresa.id)}
-            >
-              {empresa.nombre}
-            </button>
-          ))}
-        </div>
-      )}
-    </TablaRemota>
   );
 }

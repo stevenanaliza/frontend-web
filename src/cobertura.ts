@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Perfil } from "./contratos";
-import { puedeElegirEmpresa } from "./permisos";
+import { puedeElegirEmpresa, puedeElegirEmpresaMotoristas } from "./permisos";
 export const camposCobertura = {
   pais_operacion_id: z.string().uuid().nullable().optional(),
   departamento_operacion: z.string().max(150).optional(),
@@ -43,6 +43,7 @@ export const puedeAdministrarCobertura = (
     return (
       empresa == null && perfil.roles.some((r) => r.tipo_alcance === "GLOBAL")
     );
+  if (empresa && puedeElegirEmpresaMotoristas(perfil)) return true;
   return (
     Boolean(perfil.empresa?.id) &&
     (empresa === undefined || empresa === perfil.empresa?.id) &&

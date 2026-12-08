@@ -1,5 +1,6 @@
 import { z } from "zod";
 export const DESVIACION_RUTA = "DESVIACION_RUTA";
+export const DEMORA_ASIGNACION = "DEMORA_ASIGNACION";
 export const notificacionSchema = z.object({
   id: z.string().uuid(),
   tipo: z.string().min(1),

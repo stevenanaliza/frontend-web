@@ -99,12 +99,7 @@ export function ErrorVista({
 }) {
   const esApi = error instanceof ApiError;
   const espera = useEsperaReintento(error);
-  const campos =
-    esApi && error.status < 500
-      ? Object.entries(error.campos).filter(
-          ([clave]) => !["detail", "segundos_espera"].includes(clave),
-        )
-      : [];
+  const campos = esApi && error.status < 500 ? aplanarCampos(error.campos) : [];
   return (
     <div className="error-vista" role="alert">
       <div className="error-titulo">
@@ -159,7 +154,28 @@ export function idErrorCampo(
   campo: string,
   id = `${campo}-error`,
 ) {
-  return error instanceof ApiError && error.campos[campo] ? id : undefined;
+  return valorErrorCampo(error, campo) ? id : undefined;
+}
+function aplanarCampos(
+  campos: Record<string, unknown>,
+  prefijo = "",
+): [string, unknown][] {
+  return Object.entries(campos).flatMap(([clave, valor]) => {
+    if (!prefijo && ["detail", "segundos_espera"].includes(clave)) return [];
+    const ruta = prefijo ? `${prefijo}.${clave}` : clave;
+    if (valor && typeof valor === "object" && !Array.isArray(valor))
+      return aplanarCampos(valor as Record<string, unknown>, ruta);
+    return [[ruta, valor]] as [string, unknown][];
+  });
+}
+function valorErrorCampo(error: unknown, campo: string) {
+  if (!(error instanceof ApiError)) return null;
+  if (error.campos[campo] !== undefined) return error.campos[campo];
+  return campo.split(".").reduce<unknown>((valor, parte) => {
+    if (!valor || typeof valor !== "object" || Array.isArray(valor))
+      return null;
+    return (valor as Record<string, unknown>)[parte];
+  }, error.campos);
 }
 export function ErrorCampo({
   error,
@@ -170,7 +186,7 @@ export function ErrorCampo({
   campo: string;
   id?: string;
 }) {
-  const valor = error instanceof ApiError ? error.campos[campo] : null;
+  const valor = valorErrorCampo(error, campo);
   return valor ? (
     <span className="error-campo" id={id ?? `${campo}-error`}>
       {Array.isArray(valor) ? valor.join(" ") : String(valor)}
@@ -183,7 +199,10 @@ export function Paginacion({
   tamano,
   cambiar,
 }: {
-  datos: Pagina<unknown>;
+  datos: Pick<
+    Pagina<unknown>,
+    "conteo" | "pagina_anterior" | "pagina_siguiente"
+  >;
   pagina: number;
   tamano: number;
   cambiar: (pagina: number) => void;

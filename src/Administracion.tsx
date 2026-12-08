@@ -3,7 +3,9 @@ import { ArrowRight } from "lucide-react";
 import { useAuth } from "./auth";
 import { Cabecera } from "./admin-comunes";
 import {
-  tieneTodos,
+  permisosUbicacionesYSucursales,
+  puedeConsultarModulo,
+  puedeEntrarAltaUsuarios,
   permisosMonitoreo,
   puedeMonitorear,
   puedeElegirEmpresa,
@@ -32,32 +34,16 @@ const acciones = [
   {
     nombre: "Crear usuario",
     ruta: "/usuarios/nuevo",
-    permisos: ["usuario.administrar", "rol.asignar"],
-    texto: "Cuenta, contraseña temporal y primer rol autorizado.",
+    permisos: [],
+    texto: "Alta de cuentas y perfiles de motorista.",
   },
   {
-    nombre: "Crear sucursal",
-    ruta: "/sucursales?crear=1",
-    permisos: ["sucursal.ver", "sucursal.administrar"],
-    texto: "Registra una sede en una ubicación aprobada.",
-  },
-  {
-    nombre: "Crear ubicación",
-    ruta: "/ubicaciones?crear=1",
-    permisos: ["ubicacion.ver", "ubicacion.crear"],
-    texto: "Dirección, coordenadas y uso como origen o destino.",
-  },
-  {
-    nombre: "Registrar motocicleta",
-    ruta: "/vehiculos?crear=1",
-    permisos: ["vehiculo.ver", "vehiculo.administrar"],
-    texto: "Añade una motocicleta a la flota de tu empresa.",
-  },
-  {
-    nombre: "Crear motorista",
-    ruta: "/motoristas?crear=1",
-    permisos: ["repartidor.ver", "repartidor.administrar"],
-    texto: "Vincula un usuario con rol de motorista a su perfil operativo.",
+    nombre: "Ubicaciones y sucursales",
+    ruta: "/ubicaciones",
+    permisos: permisosUbicacionesYSucursales,
+    algunPermiso: true,
+    texto:
+      "Consulta sedes, registra direcciones y gestiona sus autorizaciones.",
   },
   {
     nombre: "Gestionar usuarios y roles",
@@ -77,12 +63,6 @@ const acciones = [
     permisos: ["empresa.ver"],
     texto:
       "Configuración compartida de tubos, frascos y solicitudes, con cupo individual por motorista.",
-  },
-  {
-    nombre: "Gestionar ubicaciones",
-    ruta: "/ubicaciones",
-    permisos: ["ubicacion.ver"],
-    texto: "Consulta direcciones y revisa sus autorizaciones.",
   },
 ];
 export function Administracion() {
@@ -114,10 +94,11 @@ export function Administracion() {
             </Link>
           )}
         {acciones
-          .filter(
-            (a) =>
-              tieneTodos(perfil, a.permisos) &&
-              (a.nombre !== "Monitorear" || puedeMonitorear(perfil)),
+          .filter((a) =>
+            a.ruta === "/usuarios/nuevo"
+              ? puedeEntrarAltaUsuarios(perfil)
+              : puedeConsultarModulo(perfil, a) &&
+                (a.nombre !== "Monitorear" || puedeMonitorear(perfil)),
           )
           .map((a) => (
             <Link key={a.nombre} className="panel acceso-admin" to={a.ruta}>

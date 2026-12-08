@@ -5,9 +5,11 @@ import { motoristaSchema, type Motorista } from "./contratos-admin";
 import { Campo } from "./admin-comunes";
 import {
   Cargando,
+  ErrorCampo,
   ErrorVista,
   Panel,
   useConsulta,
+  idErrorCampo,
   invalidarConsultasMotoristas,
 } from "./componentes";
 import { Formulario, useOperacion } from "./formularios";
@@ -47,15 +49,18 @@ export function CamposCobertura({
   cambiar,
   error,
   prefijo,
+  etiquetaDepartamento = "Departamento de operación",
 }: {
   empresa?: string | null;
   valor: ValoresCobertura;
   cambiar: (v: ValoresCobertura) => void;
   error: unknown;
   prefijo: string;
+  etiquetaDepartamento?: string;
 }) {
   const { perfil } = useAuth();
-  const red = puedeElegirEmpresa(perfil);
+  const [otroDepartamento, setOtroDepartamento] = useState(false);
+  const red = empresa === null || puedeElegirEmpresa(perfil);
   const permitido = puedeAdministrarCobertura(perfil, empresa);
   const ruta = `/api/v1/repartidores/departamentos/${consulta(red ? {} : { empresa_id: empresa ?? perfil?.empresa?.id ?? "" })}`;
   const opciones = useConsulta(
@@ -72,33 +77,32 @@ export function CamposCobertura({
     ).entries(),
   ];
   const ids = idsCobertura(prefijo);
+  const departamentos = new Set(
+    sugerencias
+      .filter((d) => !red || d.pais_operacion_id === valor.pais)
+      .map((d) => d.departamento_operacion),
+  );
+  if (!otroDepartamento && valor.departamento)
+    departamentos.add(valor.departamento);
+  const campoDepartamento = "departamento_operacion";
+  const idDepartamento = ids[campoDepartamento];
+  const idSelector = otroDepartamento
+    ? `${idDepartamento}-lista`
+    : idDepartamento;
+  const idErrorDepartamento = `${idDepartamento}-error`;
+  const errorDepartamento = idErrorCampo(
+    error,
+    campoDepartamento,
+    idErrorDepartamento,
+  );
+  const prefijoOpcion = "departamento:";
+  const seleccionDepartamento = otroDepartamento
+    ? "otro"
+    : valor.departamento
+      ? `${prefijoOpcion}${valor.departamento}`
+      : "";
   return (
     <>
-      <p className="ayuda-form">
-        {red
-          ? "Cobertura de la flota compartida de Network."
-          : "El país se obtiene de tu empresa."}{" "}
-        El departamento debe coincidir con los orígenes que atenderá. Las
-        sugerencias no son un catálogo nacional completo; puedes escribir otro
-        departamento.
-      </p>
-      {opciones.cargando && (
-        <Cargando texto="Consultando departamentos sugeridos…" />
-      )}
-      {opciones.error != null && (
-        <>
-          <p className="ayuda-form">
-            No se pudieron consultar las sugerencias. Puedes escribir la
-            cobertura y Django la validará al guardar.
-          </p>
-          <ErrorVista error={opciones.error} reintentar={opciones.recargar} />
-        </>
-      )}
-      {!opciones.cargando && !opciones.error && !sugerencias.length && (
-        <p className="ayuda-form">
-          Sin departamentos sugeridos. Introduce la cobertura manualmente.
-        </p>
-      )}
       <div className="form-grid">
         {red && (
           <>
@@ -120,29 +124,84 @@ export function CamposCobertura({
             </datalist>
           </>
         )}
-        <Campo
-          nombre="departamento_operacion"
-          id={ids.departamento_operacion}
-          etiqueta="Departamento de operación"
-          list={`${prefijo}-departamentos`}
-          value={valor.departamento}
-          onChange={(e) => cambiar({ ...valor, departamento: e.target.value })}
-          maxLength={150}
-          required
-          error={error}
-        />
-        <datalist id={`${prefijo}-departamentos`}>
-          {sugerencias
-            .filter((d) => !red || d.pais_operacion_id === valor.pais)
-            .map((d) => (
-              <option
-                key={`${d.pais_operacion_id}:${d.departamento_operacion}`}
-                value={d.departamento_operacion}
-                label={d.pais_nombre}
+        <div className="campo-departamento">
+          <div className="campo-form">
+            <label htmlFor={idSelector}>{etiquetaDepartamento}</label>
+            <select
+              id={idSelector}
+              value={seleccionDepartamento}
+              onChange={(e) => {
+                const opcion = e.target.value;
+                const esOtro = opcion === "otro";
+                setOtroDepartamento(esOtro);
+                cambiar({
+                  ...valor,
+                  departamento: esOtro
+                    ? ""
+                    : opcion.slice(prefijoOpcion.length),
+                });
+              }}
+              required
+              aria-invalid={!otroDepartamento && Boolean(errorDepartamento)}
+              aria-describedby={
+                otroDepartamento ? undefined : errorDepartamento
+              }
+            >
+              <option value="" disabled>
+                Selecciona el departamento
+              </option>
+              {[...departamentos].map((nombre) => (
+                <option key={nombre} value={`${prefijoOpcion}${nombre}`}>
+                  {nombre}
+                </option>
+              ))}
+              <option value="otro">Otro departamento…</option>
+            </select>
+            {!otroDepartamento && (
+              <ErrorCampo
+                error={error}
+                campo={campoDepartamento}
+                id={idErrorDepartamento}
               />
-            ))}
-        </datalist>
+            )}
+          </div>
+          {otroDepartamento ? (
+            <Campo
+              nombre={campoDepartamento}
+              id={idDepartamento}
+              etiqueta="Nombre del departamento"
+              value={valor.departamento}
+              onChange={(e) =>
+                cambiar({ ...valor, departamento: e.target.value })
+              }
+              maxLength={150}
+              required
+              error={error}
+            />
+          ) : (
+            <input
+              type="hidden"
+              name={campoDepartamento}
+              value={valor.departamento}
+            />
+          )}
+          {!opciones.cargando &&
+            !opciones.error &&
+            !departamentos.size &&
+            (!red || valor.pais) && (
+              <p className="ayuda-form ayuda-cobertura">
+                Sin departamentos sugeridos. Elige «Otro departamento» para
+                escribirlo.
+              </p>
+            )}
+        </div>
       </div>
+      {opciones.cargando && (
+        <Cargando texto="Consultando departamentos sugeridos…" />
+      )}
+      {opciones.error != null && (
+        <ErrorVista error={opciones.error} reintentar={opciones.recargar} />
+      )}
     </>
   );
 }

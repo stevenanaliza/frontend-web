@@ -29,7 +29,7 @@ Para el backend local existente puede conservarse `VITE_API_PROXY=true`: Vite re
 
 ## Publicar en Vercel
 
-El archivo `.env.production` configura el backend Corporate publicado en `https://vitago.onrender.com`. Vite lo utiliza al compilar; las variables del alojamiento tienen prioridad. El panel público confirmado es `https://frontend-web-eight-self.vercel.app`.
+El archivo `.env.production` configura el backend Corporate publicado en `https://vitago-back.interactivecore.app`. Vite lo utiliza al compilar; las variables del alojamiento tienen prioridad. El panel público confirmado es `https://frontend-web-eight-self.vercel.app`.
 
 1. Configurar `VITE_API_URL` con el origen HTTPS del backend Corporate público.
 2. Seleccionar Vite, compilación `npm run build` y directorio `dist`. [vercel.json](./vercel.json) incluye estos valores y las rutas internas de React.
@@ -42,26 +42,26 @@ Ver [deploy/README.md](./deploy/README.md) para CORS, configuración y comprobac
 
 ## Alcance implementado
 
-| Módulo                | Funciones                                                                                                                               |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Acceso                | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                                          |
-| Resumen diario        | Pantalla propia con fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas                                   |
-| Reportes descargables | Pantalla `/reportes` separada, con resumen mensual/quincenal y servicios diarios en Excel/PDF, Bearer y alcance administrativo completo |
-| Desvíos y avisos      | Notificaciones propias en Monitorear, lectura, paginación y enlace seguro a la solicitud; sin inferir desvío activo                     |
-| Solicitudes           | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial                            |
-| Operaciones           | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                                         |
-| Evidencias            | Metadatos e imágenes privadas solicitadas con Bearer y object URLs temporales                                                           |
-| Motoristas            | Directorio, carga y cupos; alta de perfil y motocicleta; configuración y filtros del departamento fijo de operación                     |
-| Límites de motoristas | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                                        |
-| Usuarios              | Alta, detalle, edición, catálogo de roles delegables, asignación/revocación y contraseñas                                               |
-| Sucursales            | Directorio y alta con ubicación aprobada de la empresa                                                                                  |
-| Administración        | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                                                    |
-| Empresas              | Consulta de datos y contacto; accesos a sucursales, ubicaciones y flota de cada empresa                                                 |
-| Ubicaciones           | Directorio, registro manual con país de la empresa, coordenadas y aprobación del uso como origen o destino                              |
-| Vehículos             | Directorio y alta independiente de motocicletas con estado inicial                                                                      |
-| Mi cuenta             | Datos, contraseña propia cuando el restablecimiento administrativo está autorizado y cierre de todas las sesiones                       |
+| Módulo                   | Funciones                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Acceso                   | Correo/contraseña, recuperación al recargar, perfil, permisos, rotación JWT y cierre de sesión                      |
+| Resumen diario           | Pantalla propia con fecha operativa, filtros, paginación remota, detalle del motorista y temperaturas               |
+| Reportes                 | Gráfico de entregas por rango en una consulta y descargas mensuales, quincenales y diarias en Excel o PDF           |
+| Desvíos y avisos         | Notificaciones propias en Monitorear, lectura, paginación y enlace seguro a la solicitud; sin inferir desvío activo |
+| Solicitudes              | Creación con catálogos autorizados, modalidades, tubos y frascos; agrupaciones, filtros, detalle e historial        |
+| Operaciones              | Asignar/reasignar, corregir carga con motivo y cancelar según estado y permisos                                     |
+| Evidencias               | Órdenes del día en páginas de diez, búsqueda por número o motorista asignado y consulta de imágenes privadas        |
+| Motoristas               | Directorio, carga, cupos y configuración del departamento de operación                                              |
+| Límites de motoristas    | Configuración compartida por empresa en Corporate o general de Network, según alcance y permisos                    |
+| Usuarios                 | Alta por rol, perfil de motorista, edición, gestión de roles y contraseñas                                          |
+| Ubicaciones y sucursales | Directorio paginado por categoría, alta conjunta desde Crear ubicación y autorización como origen o destino         |
+| Administración           | Accesos directos a las altas y gestiones disponibles según los permisos de la cuenta                                |
+| Empresas                 | Resumen por fecha con entregas por motorista y destinos, con directorio paginado en Network                         |
+| Mi cuenta                | Datos, cambio de contraseña propia con autenticación LOCAL y cierre de todas las sesiones                           |
 
-Las rutas y acciones se protegen por permisos. Los solicitantes y motoristas sin permisos administrativos no pueden entrar. Los reportes requieren conjuntamente `repartidor.ver`, `reporte.ver`, `solicitud.ver`, `jornada.ver` y `evidencia.ver`. Django decide siempre la autorización y el alcance definitivos.
+Las rutas y acciones se protegen por permisos. Las cuentas con `solicitud.crear` y `solicitud.ver_propias` pueden entrar a **Mis solicitudes** para crear y consultar sus propias solicitudes. **Administración** exige permisos administrativos. Los permisos de lectura de catálogos por sí solos no conceden acceso al panel. El gráfico de entregas requiere `empresa.ver`, `solicitud.ver` y `reporte.ver`. Las descargas requieren conjuntamente `repartidor.ver`, `reporte.ver`, `solicitud.ver`, `jornada.ver` y `evidencia.ver`. Django decide siempre la autorización y el alcance definitivos.
+
+**Crear usuario** reúne el alta de cuentas y perfiles de motorista. Se puede crear la cuenta de motorista y registrar más adelante su perfil operativo con la placa. **Motoristas** conserva la consulta y la edición del perfil y la motocicleta. El enlace anterior `/vehiculos` redirige a `/motoristas`.
 
 Se distinguen actividad del día y carga actual; cero y `null`; kilómetros medidos, consolidados e incompletos de jornadas cerradas. Los hitos y artículos no se suman para inventar cantidades. La capacidad y los límites los calcula el backend. Las tablas y selectores consultan una página del servidor cada vez.
 
@@ -69,7 +69,7 @@ Las respuestas se validan con Zod. Los errores por campo conservan los valores d
 
 La creación de solicitudes consulta `opciones-creacion/` por empresa, modalidad y origen. Solo permite elegir destinos devueltos por Django; al cambiar modalidad u origen descarta el destino anterior. Los envíos especiales dependen del catálogo autorizado y usan una descripción con `destino_id: null`. Se envían `cantidad_tubos` y `cantidad_frascos` explícitamente, sin `articulos`: ambos admiten cero, pero al menos uno debe ser positivo. El servidor crea el traslado y decide su asignación automática; el panel muestra el resultado real.
 
-El contrato vigente no expone altas o edición de los datos generales de empresas, edición de sucursales ni edición de vehículos existentes. El panel ofrece la consulta de esos registros y las altas disponibles. Tampoco permite cambiar el usuario o la motocicleta de un motorista ya creado. Desde 0.41.0 se retiró la configuración individual de límites del motorista.
+El contrato vigente no expone altas o edición de los datos generales de empresas ni edición de sucursales. El panel ofrece la consulta de esos registros y las altas disponibles. Desde 0.41.0 se retiró la configuración individual de límites del motorista.
 
 En `/limites-motoristas`, Corporate consulta y modifica la configuración de una empresa mediante `organizaciones/empresas/{id}/limites-motoristas/`. La escritura requiere `empresa.administrar` y alcance de empresa completo o global. Si Django devuelve `alcance: RED`, se utiliza exclusivamente `organizaciones/configuracion/limites-motoristas/`; solo `configuracion.administrar` con alcance global habilita su edición. Un administrador de empresa cliente Network la consulta sin modificarla.
 
@@ -81,7 +81,7 @@ La entrega 0.45.0 confirma que las migraciones externas de tubos/frascos ya se a
 
 Los cupos son independientes. La configuración compartida incorpora `limite_frascos`, entero 1..2147483647; el valor inicial 20 lo asigna el backend y la web no lo inventa cuando falta. Listados, Monitorear y resúmenes conservan los conteos del servidor de carga comprometida, reservada, en transporte y disponible. El resumen separa frascos conocidos y operaciones sin cantidad registrada.
 
-La corrección usa `PATCH /api/v1/solicitudes/{id}/carga/` con `solicitud.asignar` y motivo. Antes de recoger permite corregir ambos conteos. Después solo se completan los desconocidos, omitiendo del PATCH las cantidades conocidas que deben conservarse. Las terminales no ofrecen corrección. La selección de disponibles consulta ambas cantidades y la carga desconocida se completa antes de asignar.
+El detalle muestra **Editar tubos y frascos** según `puede_editar_carga` de Django. En Corporate, el gerente de sucursal con `solicitud.editar_carga_propia` puede corregir sus propias solicitudes hasta antes de confirmar la recolección. La administración conserva la regularización de cantidades históricas. El formulario envía el motivo y las cantidades mediante `PATCH /api/v1/solicitudes/{id}/carga/`. La selección de motoristas disponibles consulta ambas cantidades.
 
 Los históricos `cantidad_frascos: null` aparecen como **No registrado**, nunca como cero. Los campos nuevos ausentes durante un despliegue anterior se muestran también como no disponibles; si se reciben, se valida su tipo. Se admite la lectura anterior de artículos como historial, sin reconstruir conteos ni volver a enviarlos en un alta.
 
@@ -101,7 +101,7 @@ La sesión se conserva en la pestaña. No se ofrece una sesión compartida autom
 
 El cierre actual utiliza `cerrar-sesion/` y elimina las credenciales tras el 204. Si no hay conexión, la pantalla permite salir localmente, sin afirmar que Django haya revocado la sesión. El cierre de todas las sesiones y el cambio autorizado de contraseña propia también eliminan las credenciales locales.
 
-El contrato ofrece restablecimiento administrativo de contraseña, que revoca las sesiones. No ofrece recuperación pública por correo ni cambio personal con contraseña anterior; no se inventan esos endpoints. Ver [contratos comprobados](./CONTRATOS_WEB_VERIFICADOS.md).
+En modo `LOCAL`, una cuenta con contraseña temporal debe elegir una definitiva antes de ingresar al panel. También se puede cambiar la contraseña propia, recuperarla por correo y restablecer la de un usuario con un aviso opcional. Para activar la recuperación, el backend configura el envío de correos y `URL_WEB_RECUPERACION_CONTRASENA` con la URL del frontend seguida de `/confirmar-recuperacion`. Ver [contratos comprobados](./CONTRATOS_WEB_VERIFICADOS.md).
 
 ## Evidencias y retención mensual · 0.46.0
 

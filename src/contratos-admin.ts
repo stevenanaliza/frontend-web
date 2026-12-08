@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cantidadSchema } from "./carga";
+import { cantidadSchema, ordenesSchema } from "./carga";
 import { camposCobertura } from "./cobertura";
 import { perfilSchema, resumenSchema } from "./contratos";
 
@@ -28,16 +28,6 @@ export const rolAsignableSchema = z.object({
 export const rolesAsignablesSchema = z.object({
   resultados: z.array(rolAsignableSchema),
 });
-export const vehiculoSchema = z.object({
-  id: z.string(),
-  empresa_id: z.string().nullable(),
-  placa: z.string(),
-  tipo: z.string(),
-  marca: z.string().nullable(),
-  modelo: z.string().nullable(),
-  anio: z.number().int().nullable(),
-  estado: z.string(),
-});
 export const ubicacionEmpresaSchema = z.object({
   id: z.string(),
   empresa_id: z.string(),
@@ -48,7 +38,7 @@ export const ubicacionEmpresaSchema = z.object({
 });
 export const sucursalSchema = nombreId.extend({
   empresa_id: z.string(),
-  codigo: z.string(),
+  codigo: z.string().nullable(),
   telefono: z.string().nullable(),
   correo: z.string().nullable(),
   estado: z.string(),
@@ -62,6 +52,16 @@ export const usuarioSchema = persona.extend({
   estado: z.string(),
   roles: perfilSchema.shape.roles,
   creado_en: z.string(),
+});
+export const cuentaMotoristaElegibleSchema = usuarioSchema.pick({
+  id: true,
+  nombres: true,
+  apellidos: true,
+  correo: true,
+  telefono: true,
+  estado: true,
+  empresa_id: true,
+  sucursal_id: true,
 });
 export const rolesHistorialSchema = z.object({
   resultados: z.array(
@@ -83,6 +83,22 @@ export const rolesHistorialSchema = z.object({
     }),
   ),
 });
+const proximaParadaSchema = z.object({
+  solicitud_id: z.string(),
+  numero_solicitud: z.string(),
+  tipo: z.enum(["RECOLECCION", "ENTREGA"]),
+  estado_solicitud: z.string(),
+  ubicacion_nombre: z.string().nullable(),
+  destino_especial: z.string().nullable(),
+  version_ruta: z.number().int().nullable(),
+  criterio: z.object({
+    codigo: z.string(),
+    mensaje: z.string(),
+    distancia_metros: z.number().nonnegative().nullable(),
+  }),
+});
+export type DatosProximaParada = z.infer<typeof proximaParadaSchema>;
+
 export const motoristaSchema = resumenSchema.shape.carga_actual.extend({
   ...camposCobertura,
   id: z.string(),
@@ -95,9 +111,13 @@ export const motoristaSchema = resumenSchema.shape.carga_actual.extend({
   vehiculo: z
     .object({
       id: z.string(),
-      placa: z.string(),
+      placa: z.string().nullable(),
       tipo: z.string(),
       estado: z.string(),
+      marca: z.string().nullable().optional(),
+      modelo: z.string().nullable().optional(),
+      anio: z.number().int().nullable().optional(),
+      notas: z.string().nullable().optional(),
     })
     .nullable(),
   activo: z.boolean(),
@@ -108,6 +128,7 @@ export const motoristaSchema = resumenSchema.shape.carga_actual.extend({
     .datetime({ offset: true })
     .nullable()
     .optional(),
+  proxima_parada: proximaParadaSchema.nullish(),
 });
 export type Motorista = z.infer<typeof motoristaSchema>;
 export const grupoSucursalSchema = z.object({
@@ -139,6 +160,7 @@ export const solicitudSchema = z.object({
   prioridad: z.string(),
   modalidad: z.string(),
   estado: z.string(),
+  cantidad_ordenes: ordenesSchema.nullish(),
   cantidad_tubos: cantidadSchema.nullable(),
   cantidad_frascos: cantidadSchema.nullable().optional(),
   tipo_servicio: nombreId.extend({ codigo: z.string() }),
@@ -147,7 +169,58 @@ export const solicitudSchema = z.object({
   destino_especial: z.string().nullable(),
   creado_en: z.string(),
 });
+export const pendienteAsignacionSchema = solicitudSchema
+  .pick({
+    id: true,
+    numero: true,
+    empresa_id: true,
+    sucursal: true,
+    estado: true,
+    prioridad: true,
+  })
+  .extend({
+    origen_nombre: z.string(),
+    reasignacion_pendiente: z.boolean(),
+    pendiente_desde: z.string().datetime({ offset: true }),
+    minutos_en_espera: contador,
+    en_demora: z.boolean(),
+    motivo_alerta: z
+      .object({ codigo: z.string(), mensaje: z.string() })
+      .nullable(),
+  });
+const cantidadAnteriorEvento = cantidadSchema
+  .nullable()
+  .optional()
+  .catch(undefined);
+const cantidadNuevaEvento = cantidadSchema.optional().catch(undefined);
+const metadatosCargaSchema = z.object({
+  cantidad_ordenes_anterior: ordenesSchema.nullish().catch(undefined),
+  cantidad_ordenes_nueva: ordenesSchema.nullish().catch(undefined),
+  cantidad_tubos_anterior: cantidadAnteriorEvento,
+  cantidad_tubos_nueva: cantidadNuevaEvento,
+  cantidad_frascos_anterior: cantidadAnteriorEvento,
+  cantidad_frascos_nueva: cantidadNuevaEvento,
+  motivo: z.string().optional().catch(undefined),
+});
+
 const detalleActualSchema = solicitudSchema.extend({
+  puede_editar_carga: z.boolean().optional(),
+  diagnostico_asignacion: z
+    .object({
+      codigo: z.string(),
+      mensaje: z.string(),
+      modo: z.enum(["AUTOMATICA", "MANUAL"]),
+      consultado_en: z.string().datetime({ offset: true }),
+      motoristas_elegibles: contador,
+      motivos: z.array(
+        z.object({
+          codigo: z.string(),
+          mensaje: z.string(),
+          motoristas: contador,
+        }),
+      ),
+    })
+    .nullish(),
   notas: z.string().nullable(),
   articulos_historicos: z.array(
     z.object({
@@ -167,6 +240,7 @@ const detalleActualSchema = solicitudSchema.extend({
       realizado_por_id: z.string().nullable(),
       repartidor_id: z.string().nullable(),
       creado_en: z.string(),
+      metadatos: metadatosCargaSchema.optional().catch(undefined),
     }),
   ),
   asignada_en: z.string().nullable(),
@@ -205,6 +279,14 @@ export const evidenciaSchema = z.object({
   fuente_temperatura: z.string().nullable(),
 });
 export type Evidencia = z.infer<typeof evidenciaSchema>;
+export const modalidadesSolicitud: Record<string, string> = {
+  ABIERTO: "Abierto",
+  ENTRE_SUCURSALES: "Entre sucursales",
+  CLINICA_REFERENCIA: "Clínicas de referencia",
+  EMPRESA_TRANSPORTE: "Empresa de transporte",
+  ESPECIAL: "Envío especial",
+};
+
 export const estadosSolicitud: Record<string, string> = {
   PENDING: "Pendiente",
   ASSIGNED: "Asignada",

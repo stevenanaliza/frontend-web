@@ -1,6 +1,10 @@
 import { ApiError, ContratoError, parsear } from "./errores";
 export { ApiError, ContratoError, parsear } from "./errores";
-import { tokensSchema, type Tokens } from "./contratos";
+import {
+  solicitudRecuperacionSchema,
+  tokensSchema,
+  type Tokens,
+} from "./contratos";
 import {
   nombreReporte,
   tiposReporte,
@@ -300,11 +304,63 @@ export function crearCliente(
       if (versionSesion !== version) throw new ApiError(401);
       guardar(parsear(tokensSchema, datos));
     },
+    cambiarContrasenaInicial: async (
+      correo: string,
+      contrasena: string,
+      contrasena_nueva: string,
+    ) => {
+      const respuesta = await enviar(
+        "/api/v1/autenticacion/cambiar-contrasena-inicial/",
+        {
+          method: "POST",
+          body: JSON.stringify({ correo, contrasena, contrasena_nueva }),
+        },
+      );
+      if (respuesta !== undefined) throw new ContratoError(["HTTP 204"]);
+    },
+    solicitarRecuperacion: async (correo: string) =>
+      parsear(
+        solicitudRecuperacionSchema,
+        await enviar("/api/v1/autenticacion/recuperar-contrasena/", {
+          method: "POST",
+          body: JSON.stringify({ correo }),
+        }),
+      ),
+    confirmarRecuperacion: async (
+      enlace: { usuario_id: string; token: string },
+      contrasena_nueva: string,
+    ) => {
+      const version = versionSesion;
+      const respuesta = await enviar(
+        "/api/v1/autenticacion/confirmar-recuperacion/",
+        {
+          method: "POST",
+          body: JSON.stringify({ ...enlace, contrasena_nueva }),
+        },
+      );
+      if (respuesta !== undefined) throw new ContratoError(["HTTP 204"]);
+      if (versionSesion === version) limpiar();
+    },
     cerrar: async () => {
       const version = versionSesion;
       await solicitar("/api/v1/autenticacion/cerrar-sesion/", {
         method: "POST",
       });
+      if (versionSesion === version) limpiar();
+    },
+    cambiarContrasena: async (actual: string, nueva: string) => {
+      const version = versionSesion;
+      const respuesta = await solicitar(
+        "/api/v1/autenticacion/cambiar-contrasena/",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            contrasena_actual: actual,
+            contrasena_nueva: nueva,
+          }),
+        },
+      );
+      if (respuesta !== undefined) throw new ContratoError(["HTTP 204"]);
       if (versionSesion === version) limpiar();
     },
   };

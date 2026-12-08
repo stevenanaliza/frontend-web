@@ -1,0 +1,55 @@
+.solicitudes-columna-numero {
+  width: 17%;
+}
+
+.solicitudes-columna-fecha {
+  width: 13%;
+}
+
+.solicitudes-columna-autor {
+  width: 14%;
+}
+
+.solicitudes-columna-carga {
+  width: 19%;
+}
+
+.solicitudes-columna-estado {
+  width: 12%;
+}
+
+.solicitudes-columna-detalle {
+  width: 7rem;
+}
+
+.solicitudes-carga {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  margin: 0;
+}
+
+.solicitudes-carga dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.solicitudes-carga dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.solicitudes-carga dd.muted {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.solicitudes-detalle .boton {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+@container listado (max-width: 52rem) {
+  .solicitudes-detalle {
+    justify-self: end;
+  }
+}

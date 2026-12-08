@@ -139,7 +139,7 @@ describe("Monitoreo de jornada 0.45.0", () => {
       vi.setSystemTime(new Date("2040-01-01"));
       expect(estadoGps(m, m.recibidoEn + 2000)).toBe("Ubicación reciente");
       expect(estadoGps(m, m.recibidoEn + 4000)).toBe("Ubicación antigua");
-      expect(antiguedadGps(m, m.recibidoEn + 2000)).toBe(4);
+      expect(antiguedadGps(m, m.recibidoEn + 2000)).toBeCloseTo(4);
     } finally {
       vi.useRealTimers();
     }

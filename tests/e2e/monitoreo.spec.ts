@@ -12,6 +12,10 @@ test("seleccionar un punto muestra la carga, las solicitudes, frascos y vehícul
   await simularGoogleMaps(page);
   const { peticiones, inesperadas } = await prepararMonitoreo(page);
   await abrirMonitoreo(page);
+  await expect(page.locator("[data-mapa-doble]")).toHaveAttribute(
+    "data-mapa-esquema",
+    "FOLLOW_SYSTEM",
+  );
   const puntos = page.locator("gmp-marcador-prueba");
   await expect(puntos).toHaveCount(2);
   await puntos.first().click();
@@ -32,9 +36,19 @@ test("seleccionar un punto muestra la carga, las solicitudes, frascos y vehícul
     ficha.getByText("Ver artículos históricos en el detalle"),
   ).toHaveCount(2);
   await expect(ficha.getByText("2 / 5", { exact: true })).toBeVisible();
-  await expect(ficha.getByText("6 / 20", { exact: true })).toBeVisible();
+  const cupos = ficha.getByRole("group", { name: "Cupos de recipientes" });
+  await expect(
+    cupos.getByText("Cupo de frascos", { exact: true }),
+  ).toBeVisible();
+  await expect(cupos.getByText("9 / 20", { exact: true })).toBeVisible();
+  await expect(cupos.getByText("Cupo de tubos", { exact: true })).toBeVisible();
+  await expect(cupos.getByText("6 / 20", { exact: true })).toBeVisible();
   await expect(ficha.getByText(/HBA-1234/)).toBeVisible();
-  await expect(ficha.getByRole("link")).toHaveCount(4);
+  const parada = ficha.getByRole("region", { name: "Próxima parada" });
+  await expect(parada).toContainText("Ciudad Nueva");
+  await expect(parada).toContainText("33 m aprox. en línea recta");
+  await expect(parada.getByRole("link")).toHaveCount(1);
+  await expect(ficha.getByRole("link")).toHaveCount(5);
   expect(
     peticiones
       .filter((p) => !p.ruta.endsWith("iniciar-sesion/"))
@@ -195,13 +209,24 @@ test("mapa y ficha caben en móvil, tableta, escritorio y horizontal", async ({
     { width: 844, height: 390 },
   ]) {
     await page.setViewportSize(viewport);
+    const mapa = page.getByRole("region", { name: "Ubicación de motoristas" });
+    const filtros = page.getByRole("searchbox", { name: "Buscar motorista" });
+    expect((await mapa.boundingBox())!.y).toBeLessThan(
+      (await filtros.boundingBox())!.y,
+    );
     await page
       .locator(".monitor-lista")
       .getByRole("button", { name: /Elena De prueba/ })
       .click();
-    await expect(
-      page.getByRole("region", { name: "Detalle del motorista seleccionado" }),
-    ).toContainText("3 tubos · 2 frascos");
+    const ficha = page.getByRole("region", {
+      name: "Detalle del motorista seleccionado",
+    });
+    await expect(ficha).toContainText("3 tubos · 2 frascos");
+    if (viewport.width < 1100) {
+      expect((await ficha.boundingBox())!.y).toBeLessThan(
+        (await filtros.boundingBox())!.y,
+      );
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(viewport.width);

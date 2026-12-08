@@ -33,16 +33,45 @@ const temporal = {
 type Peticion = { ruta: string; metodo: string; cuerpo: any };
 async function preparar(
   page: Page,
-  { estado = "PENDING", desconocido = false, fallo = "", errorCarga = 0 } = {},
+  {
+    estado = "PENDING",
+    desconocido = false,
+    fallo = "",
+    errorCarga = 0,
+    puedeEditarCarga,
+  }: {
+    estado?: string;
+    desconocido?: boolean;
+    fallo?: string;
+    errorCarga?: number;
+    puedeEditarCarga?: boolean;
+  } = {},
 ) {
   const control = { fallo, errorCarga };
   const peticiones: Peticion[] = [];
   let detalle = {
     ...solicitud,
     estado,
+    cantidad_ordenes: null as number | null,
     cantidad_tubos: 8,
     cantidad_frascos: desconocido ? null : 3,
+    puede_editar_carga: puedeEditarCarga,
     articulos_historicos: [historico],
+    eventos: [
+      ...solicitud.eventos,
+      {
+        id: "correccion-previa",
+        tipo: "CARGA_ACTUALIZADA",
+        realizado_por_id: perfil.usuario.id,
+        repartidor_id: null,
+        creado_en: "2026-10-27T13:40:00Z",
+        metadatos: {
+          cantidad_tubos_anterior: 0,
+          cantidad_tubos_nueva: 8,
+          motivo: "Conteo de tubos verificado",
+        },
+      },
+    ],
   };
   const actividad = {
     ...resumen,
@@ -123,7 +152,27 @@ async function preparar(
           },
           control.errorCarga,
         );
+      const anterior = detalle;
       detalle = { ...detalle, ...cuerpo };
+      detalle.eventos = [
+        ...anterior.eventos,
+        {
+          id: "correccion-de-prueba",
+          tipo: "CARGA_ACTUALIZADA",
+          realizado_por_id: perfil.usuario.id,
+          repartidor_id: detalle.repartidor_asignado_id,
+          creado_en: "2026-10-27T14:15:00Z",
+          metadatos: {
+            cantidad_ordenes_anterior: anterior.cantidad_ordenes ?? null,
+            cantidad_ordenes_nueva: detalle.cantidad_ordenes ?? null,
+            cantidad_tubos_anterior: anterior.cantidad_tubos,
+            cantidad_tubos_nueva: detalle.cantidad_tubos,
+            cantidad_frascos_anterior: anterior.cantidad_frascos,
+            cantidad_frascos_nueva: detalle.cantidad_frascos,
+            motivo: cuerpo.motivo,
+          },
+        },
+      ];
       return responder(detalle);
     }
     if (ruta === `/api/v1/solicitudes/${solicitud.id}/`)
@@ -151,9 +200,9 @@ async function preparar(
 }
 async function alta(page: Page) {
   await page.goto("/solicitudes/nueva");
-  await page
-    .getByRole("combobox", { name: "Modalidad", exact: true })
-    .selectOption("ENTRE_SUCURSALES");
+  await expect(
+    page.getByText("Entre sucursales", { exact: true }),
+  ).toBeVisible();
   await page
     .getByLabel("Sucursal de origen")
     .selectOption(opciones.origenes[0].ubicacion.id);
@@ -216,7 +265,10 @@ test("regulariza frascos históricos recogidos conservando los tubos conocidos",
       .getByRole("region", { name: "Artículos históricos", exact: true })
       .first(),
   ).toContainText("HIST-044");
-  await page.getByRole("button", { name: "Completar carga" }).click();
+  await page.getByRole("button", { name: "Editar carga" }).click();
+  await expect(
+    page.getByRole("spinbutton", { name: "Número de órdenes" }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("spinbutton", { name: /^Cantidad de tubos/ }),
   ).toHaveCount(0);
@@ -235,17 +287,62 @@ test("regulariza frascos históricos recogidos conservando los tubos conocidos",
   expect(peticiones.find((p) => p.metodo === "PATCH")?.ruta).toBe(
     `/api/v1/solicitudes/${solicitud.id}/carga/`,
   );
+  const historial = page.getByRole("region", {
+    name: "Historial de la solicitud",
+  });
   await expect(
-    page.getByRole("button", { name: /Completar carga|Corregir carga/ }),
-  ).toHaveCount(0);
+    historial.getByText("Tubos de 0 a 8", { exact: true }),
+  ).toBeVisible();
+  const registro = historial
+    .getByRole("listitem")
+    .filter({ hasText: "Conteo confirmado" });
+  await expect(registro).toContainText(
+    "Frascos registrados por primera vez con un conteo de 2",
+  );
+  await expect(registro.getByText(/^Tubos de/)).toHaveCount(0);
+  await expect(registro.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-10-27T14:15:00Z",
+  );
+  await expect(registro.locator("time")).toContainText("8:15");
+  await expect(page.getByRole("button", { name: "Editar carga" })).toHaveCount(
+    0,
+  );
 });
+test("corrige solo el número de órdenes antes de recoger, incluso con frascos sin declarar", async ({
+  page,
+}) => {
+  const { peticiones } = await preparar(page, {
+    estado: "AT_PICKUP",
+    desconocido: true,
+  });
+  await page.goto(`/solicitudes/${solicitud.id}`);
+  await expect(
+    page.getByRole("region", { name: "Información de la solicitud" }),
+  ).toContainText("Sin registrar");
+  await page.getByRole("button", { name: "Editar carga" }).click();
+  const ordenes = page.getByRole("spinbutton", { name: "Número de órdenes" });
+  await expect(ordenes).toHaveValue("");
+  await ordenes.fill("5");
+  await page
+    .getByLabel("Motivo", { exact: true })
+    .fill("Conteo de órdenes confirmado");
+  await page.getByRole("button", { name: "Guardar carga" }).click();
+  await expect(
+    page.getByRole("region", { name: "Historial de la solicitud" }),
+  ).toContainText("Órdenes registradas por primera vez: 5");
+  expect(
+    peticiones.filter((p) => p.metodo === "PATCH").map((p) => p.cuerpo),
+  ).toEqual([{ cantidad_ordenes: 5, motivo: "Conteo de órdenes confirmado" }]);
+});
+
 for (const status of [400, 409])
   test(`corrección HTTP ${status} conserva campos y muestra el error de frascos`, async ({
     page,
   }) => {
     const { peticiones } = await preparar(page, { errorCarga: status });
     await page.goto(`/solicitudes/${solicitud.id}`);
-    await page.getByRole("button", { name: "Corregir carga" }).click();
+    await page.getByRole("button", { name: "Editar carga" }).click();
     await page
       .getByRole("spinbutton", { name: /^Cantidad de tubos/ })
       .fill("0");
@@ -278,9 +375,25 @@ test("una terminal conserva null e historia sin ofrecer correcciones", async ({
   ).toContainText("No registrado");
   await expect(
     page.getByRole("button", {
-      name: /Completar carga|Corregir carga|Asignar motorista/,
+      name: /Editar carga|Asignar motorista/,
     }),
   ).toHaveCount(0);
+  expect(peticiones.some((p) => p.metodo === "PATCH")).toBe(false);
+});
+test("una autorización negativa de Django oculta la edición incluso para administración", async ({
+  page,
+}) => {
+  const { peticiones } = await preparar(page, {
+    estado: "ASSIGNED",
+    puedeEditarCarga: false,
+  });
+  await page.goto(`/solicitudes/${solicitud.id}`);
+  await expect(
+    page.getByRole("region", { name: "Información de la solicitud" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar carga" })).toHaveCount(
+    0,
+  );
   expect(peticiones.some((p) => p.metodo === "PATCH")).toBe(false);
 });
 
@@ -299,7 +412,10 @@ for (const fallo of ["login", "perfil", "resumen", "carga"])
       boton = page.getByRole("button", { name: "Volver a intentar" });
     if (fallo === "carga") {
       await page.goto(`/solicitudes/${solicitud.id}`);
-      await page.getByRole("button", { name: "Corregir carga" }).click();
+      await page.getByRole("button", { name: "Editar carga" }).click();
+      await page
+        .getByRole("spinbutton", { name: /^Cantidad de frascos/ })
+        .fill("4");
       await page.getByLabel("Motivo", { exact: true }).fill("Conteo revisado");
       control.fallo = "carga";
       await page.getByRole("button", { name: "Guardar carga" }).click();

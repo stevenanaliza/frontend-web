@@ -1,8 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { useAuth } from "./auth";
 import { api, ApiError, consulta, parsear } from "./api";
-import { validarCarga } from "./carga";
+import { leerOrdenes, validarCarga } from "./carga";
 import { detalleSolicitudSchema } from "./contratos-admin";
 import { catalogoSchema, opcionesSolicitudSchema } from "./contratos-gestion";
 import { Cabecera, Campo } from "./admin-comunes";
@@ -14,34 +19,199 @@ import {
   useConsulta,
 } from "./componentes";
 import { EmpresaCampo, Formulario, useOperacion } from "./formularios";
+import { puedeElegirEmpresa, rutaSolicitudes } from "./permisos";
+
+type SolicitudAnterior = ReturnType<typeof detalleSolicitudSchema.parse>;
+type RegresoSolicitud = { ruta: string; estado?: { volver: string } };
+const rutaOpciones = "/api/v1/solicitudes/opciones-creacion/";
 
 export function NuevaSolicitud() {
   const { perfil } = useAuth();
-  const [empresa, setEmpresa] = useState(perfil?.empresa?.id ?? "");
+  const [params] = useSearchParams();
+  const { state } = useLocation();
+  const desde = params.get("desde");
+  const rutaAnterior = desde ? `/solicitudes/${encodeURIComponent(desde)}` : "";
+  const regreso: RegresoSolicitud = {
+    ruta: rutaAnterior || (perfil ? rutaSolicitudes(perfil) : "/"),
+    estado:
+      typeof state?.volver === "string" ? { volver: state.volver } : undefined,
+  };
+  const anterior = useConsulta(
+    async (signal) =>
+      desde
+        ? parsear(
+            detalleSolicitudSchema,
+            await api.solicitar(`/api/v1${rutaAnterior}/`, { signal }),
+          )
+        : null,
+    rutaAnterior,
+  );
+  const modelo = anterior.datos ?? null;
   return (
     <>
-      <Link to="/solicitudes" className="enlace-volver">
-        Volver a solicitudes
+      <Link to={regreso.ruta} state={regreso.estado} className="enlace-volver">
+        {desde ? "Volver al traslado anterior" : "Volver a solicitudes"}
       </Link>
       <Cabecera
         titulo="Crear solicitud"
-        texto="Registra el traslado y las cantidades de tubos y frascos que transportará el motorista."
+        texto={
+          modelo
+            ? `Revisa el recorrido de ${modelo.numero} e ingresa la carga del nuevo traslado.`
+            : "Registra el recorrido, las órdenes y la carga que transportará el motorista."
+        }
       />
-      <EmpresaCampo valor={empresa} cambiar={setEmpresa} />
-      {empresa && <DatosSolicitud key={empresa} empresa={empresa} />}
+      {desde && anterior.cargando ? (
+        <Cargando texto="Consultando el traslado anterior…" />
+      ) : anterior.error != null ? (
+        <>
+          <ErrorVista error={anterior.error} reintentar={anterior.recargar} />
+          <Link className="boton secundario" to="/solicitudes/nueva">
+            Crear solicitud desde cero
+          </Link>
+        </>
+      ) : (
+        <EmpresaSolicitud key={desde ?? ""} modelo={modelo} regreso={regreso} />
+      )}
     </>
   );
 }
-function DatosSolicitud({ empresa }: { empresa: string }) {
+
+function EmpresaSolicitud({
+  modelo,
+  regreso,
+}: {
+  modelo: SolicitudAnterior | null;
+  regreso: RegresoSolicitud;
+}) {
+  const { perfil } = useAuth();
+  const [empresaElegida, setEmpresa] = useState<string | null>(null);
+  const empresa =
+    empresaElegida ??
+    (puedeElegirEmpresa(perfil) ? modelo?.empresa_id : undefined) ??
+    perfil?.empresa?.id ??
+    "";
+  return (
+    <>
+      <EmpresaCampo valor={empresa} cambiar={setEmpresa} />
+      {empresa && (
+        <DatosSolicitud
+          key={empresa}
+          empresa={empresa}
+          regreso={regreso}
+          modelo={
+            empresaElegida === null && modelo?.empresa_id === empresa
+              ? modelo
+              : null
+          }
+        />
+      )}
+    </>
+  );
+}
+function DatosSolicitud({
+  empresa,
+  regreso,
+  modelo,
+}: {
+  empresa: string;
+  regreso: RegresoSolicitud;
+  modelo: SolicitudAnterior | null;
+}) {
+  const { perfil } = useAuth();
   const navegar = useNavigate();
   const operacion = useOperacion();
-  const [modalidad, setModalidad] = useState("");
-  const [origen, setOrigen] = useState("");
-  const [destino, setDestino] = useState("");
-  const ruta = `/api/v1/solicitudes/opciones-creacion/${consulta({ empresa_id: empresa, modalidad, origen_id: origen })}`;
+  const [modalidadDeseada, setModalidad] = useState(modelo?.modalidad ?? "");
+  const [origenNuevo, setOrigen] = useState<string>();
+  const [destinoNuevo, setDestino] = useState<string>();
+  const [destinoEspecial, setDestinoEspecial] = useState(
+    modelo?.destino_especial ?? "",
+  );
+  const [servicioDeseado, setServicio] = useState(
+    modelo?.tipo_servicio.id ?? "",
+  );
+  const rutaBase = `${rutaOpciones}${consulta({ empresa_id: empresa })}`;
+  const base = useConsulta(
+    async (signal) =>
+      parsear(
+        opcionesSolicitudSchema,
+        await api.solicitar(rutaBase, { signal }),
+      ),
+    rutaBase,
+  );
+  const datos = base.datos;
+  const unicaModalidad =
+    datos?.modalidades.length === 1 ? datos.modalidades[0] : undefined;
+  const modalidadFija =
+    unicaModalidad?.codigo === "ENTRE_SUCURSALES" ? unicaModalidad : undefined;
+  const modalidadAutorizada = datos?.modalidades.some(
+    (m) => m.codigo === modalidadDeseada,
+  );
+  const modalidad = modalidadAutorizada
+    ? modalidadDeseada
+    : (modalidadFija?.codigo ?? "");
+
+  const origenes = datos?.origenes ?? [];
+  const puedeEditarCargaPropia = perfil?.permisos.includes(
+    "solicitud.editar_carga_propia",
+  );
+  const sucursalesGerencia = new Set(
+    perfil?.roles
+      .filter(
+        (rol) =>
+          (rol.codigo === "GERENTE_OPERACIONES" ||
+            (rol.codigo === "SOLICITANTE_CORPORATIVO" &&
+              puedeEditarCargaPropia)) &&
+          rol.tipo_alcance === "SUCURSAL" &&
+          rol.empresa_id === empresa &&
+          rol.sucursal_id,
+      )
+      .map((rol) => rol.sucursal_id),
+  );
+  const sucursalPerfil = perfil?.sucursal?.id;
+  const sucursalAsignada =
+    sucursalPerfil && sucursalesGerencia.has(sucursalPerfil)
+      ? sucursalPerfil
+      : sucursalesGerencia.size === 1
+        ? [...sucursalesGerencia][0]
+        : undefined;
+  const origenAsignado = sucursalAsignada
+    ? origenes.find((opcion) => opcion.sucursal_id === sucursalAsignada)
+    : undefined;
+  const origenPorDefecto =
+    modalidad === "ENTRE_SUCURSALES" ? origenAsignado : undefined;
+  const origenFijo = origenes.length === 1 ? origenPorDefecto : undefined;
+
+  const recorridoAnterior = modelo?.modalidad === modalidad ? modelo : null;
+  const origenAnterior = origenes.find(
+    (opcion) => opcion.ubicacion.id === recorridoAnterior?.origen.id,
+  );
+  const origenDeseado =
+    origenFijo?.ubicacion.id ??
+    origenNuevo ??
+    origenAnterior?.ubicacion.id ??
+    origenPorDefecto?.ubicacion.id ??
+    "";
+  const origenElegido = modalidad
+    ? origenes.find((opcion) => opcion.ubicacion.id === origenDeseado)
+    : undefined;
+  const origen = origenElegido?.ubicacion.id ?? "";
+  const destinoDeseado =
+    destinoNuevo ??
+    (origen === origenAnterior?.ubicacion.id
+      ? recorridoAnterior?.destino?.id
+      : undefined) ??
+    "";
+  const ruta = modalidad
+    ? `${rutaOpciones}${consulta({ empresa_id: empresa, modalidad, origen_id: origen })}`
+    : "";
   const opciones = useConsulta(
     async (signal) =>
-      parsear(opcionesSolicitudSchema, await api.solicitar(ruta, { signal })),
+      ruta
+        ? parsear(
+            opcionesSolicitudSchema,
+            await api.solicitar(ruta, { signal }),
+          )
+        : null,
     ruta,
   );
   const servicios = useConsulta(
@@ -52,38 +222,52 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
       ),
     "servicios",
   );
-  const datos = opciones.datos;
   const especial = modalidad === "ESPECIAL";
-  const origenElegido = datos?.origenes.find((o) => o.ubicacion.id === origen);
+  const destinos = opciones.datos?.destinos ?? [];
+  const destino =
+    origen && destinos.some((d) => d.ubicacion.id === destinoDeseado)
+      ? destinoDeseado
+      : "";
+  const tipos = servicios.datos?.resultados ?? [];
+  const servicio = tipos.some((s) => s.id === servicioDeseado)
+    ? servicioDeseado
+    : "";
+  const disponibilidad =
+    opciones.datos?.mensaje_disponibilidad ?? datos?.mensaje_disponibilidad;
+  const revisarRecorrido =
+    modelo &&
+    datos &&
+    (Boolean(modalidadDeseada && !modalidadAutorizada) ||
+      Boolean(
+        recorridoAnterior && origenNuevo === undefined && !origenAnterior,
+      ) ||
+      Boolean(modalidad && origenDeseado && !origen) ||
+      Boolean(
+        origen && !especial && destinoDeseado && opciones.datos && !destino,
+      ) ||
+      Boolean(servicioDeseado && servicios.datos && !servicio));
   const listo = Boolean(
     !opciones.cargando &&
     !opciones.error &&
     !servicios.cargando &&
     !servicios.error &&
-    datos?.modalidades.some((m) => m.codigo === modalidad) &&
     origenElegido &&
-    (especial
-      ? datos?.puede_crear_envio_especial
-      : datos?.destinos.some((d) => d.ubicacion.id === destino)),
+    (especial ? opciones.datos?.puede_crear_envio_especial : destino),
   );
   return (
     <Formulario
       titulo="Datos del traslado"
       operacion={operacion}
-      cancelar={() => navegar("/solicitudes")}
+      cancelar={() => navegar(regreso.ruta, { state: regreso.estado })}
       textoGuardar="Crear solicitud"
       enviar={async (form) => {
-        if (!listo || !datos)
+        if (!listo || !origenElegido)
           throw new ApiError(400, {
             origen_id: [
               "Selecciona una ruta disponible antes de crear la solicitud.",
             ],
           });
-        if (
-          !servicios.datos?.resultados.some(
-            (s) => s.id === form.get("tipo_servicio_id"),
-          )
-        )
+        if (!servicio)
           throw new ApiError(400, {
             tipo_servicio_id: ["Selecciona un servicio disponible."],
           });
@@ -91,21 +275,27 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
           Number(form.get("cantidad_tubos")),
           Number(form.get("cantidad_frascos")),
         );
+        const ordenes = leerOrdenes(form.get("cantidad_ordenes"));
         const nueva = parsear(
           detalleSolicitudSchema,
           await api.solicitar("/api/v1/solicitudes/", {
             method: "POST",
             body: JSON.stringify({
               empresa_id: empresa,
-              sucursal_id: origenElegido!.sucursal_id,
+              sucursal_id: origenElegido.sucursal_id,
               modalidad,
               prioridad: form.get("prioridad"),
-              tipo_servicio_id: form.get("tipo_servicio_id"),
+              tipo_servicio_id: servicio,
               origen_id: origen,
-              destino_id: especial ? null : destino,
-              destino_especial: especial
-                ? String(form.get("destino_especial")).trim()
-                : null,
+              ...(especial
+                ? {
+                    destino_id: null,
+                    destino_especial: String(
+                      form.get("destino_especial"),
+                    ).trim(),
+                  }
+                : { destino_id: destino }),
+              cantidad_ordenes: ordenes,
               ...carga,
               notas: String(form.get("notas")).trim() || null,
             }),
@@ -114,41 +304,69 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
         navegar(`/solicitudes/${nueva.id}`, {
           replace: true,
           state: {
+            ...regreso.estado,
             mensaje: `Solicitud ${nueva.numero} creada. ${nueva.estado === "ASSIGNED" ? "El servidor ya asignó un motorista." : "Quedó pendiente de asignación."}`,
           },
         });
       }}
     >
-      {opciones.cargando && <Cargando texto="Consultando rutas autorizadas…" />}
+      {(base.cargando || (ruta && opciones.cargando)) && (
+        <Cargando texto="Consultando rutas autorizadas…" />
+      )}
+      {base.error != null && (
+        <ErrorVista error={base.error} reintentar={base.recargar} />
+      )}
       {opciones.error != null && (
         <ErrorVista error={opciones.error} reintentar={opciones.recargar} />
       )}
       {servicios.error != null && (
         <ErrorVista error={servicios.error} reintentar={servicios.recargar} />
       )}
+      {revisarRecorrido && (
+        <p className="aviso" role="status">
+          Algunos datos del traslado anterior ya no están disponibles. Completa
+          los campos vacíos con opciones autorizadas.
+        </p>
+      )}
       <div className="form-grid">
-        <label className="campo-form" htmlFor="modalidad">
-          Modalidad
-          <select
-            id="modalidad"
-            required
-            value={modalidad}
-            onChange={(e) => {
-              setModalidad(e.target.value);
-              setOrigen("");
-              setDestino("");
-            }}
-            aria-describedby="modalidad-error"
-          >
-            <option value="">Selecciona una modalidad</option>
-            {datos?.modalidades.map((m) => (
-              <option key={m.codigo} value={m.codigo}>
-                {m.nombre}
-              </option>
-            ))}
-          </select>
-          <ErrorCampo campo="modalidad" error={operacion.error} />
-        </label>
+        {modalidadFija ? (
+          <div className="campo-form">
+            <dl className="dato-fijo-form">
+              <dt>Modalidad</dt>
+              <dd>{modalidadFija.nombre}</dd>
+            </dl>
+            <ErrorCampo campo="modalidad" error={operacion.error} />
+          </div>
+        ) : (
+          <label className="campo-form" htmlFor="modalidad">
+            Modalidad
+            <select
+              id="modalidad"
+              required
+              value={modalidad}
+              onChange={(e) => {
+                const nueva = e.target.value;
+                setModalidad(nueva);
+                setOrigen(
+                  nueva === "ENTRE_SUCURSALES"
+                    ? (origenAsignado?.ubicacion.id ?? "")
+                    : "",
+                );
+                setDestino("");
+                setDestinoEspecial("");
+              }}
+              aria-describedby="modalidad-error"
+            >
+              <option value="">Selecciona una modalidad</option>
+              {datos?.modalidades.map((m) => (
+                <option key={m.codigo} value={m.codigo}>
+                  {m.nombre}
+                </option>
+              ))}
+            </select>
+            <ErrorCampo campo="modalidad" error={operacion.error} />
+          </label>
+        )}
         <label className="campo-form" htmlFor="prioridad">
           Prioridad
           <select id="prioridad" name="prioridad" defaultValue="NORMAL">
@@ -157,34 +375,50 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
           </select>
           <ErrorCampo campo="prioridad" error={operacion.error} />
         </label>
-        <label className="campo-form" htmlFor="origen_id">
-          Sucursal de origen
-          <select
-            id="origen_id"
-            required
-            disabled={!modalidad || opciones.cargando}
-            value={origen}
-            onChange={(e) => {
-              setOrigen(e.target.value);
-              setDestino("");
-            }}
-            aria-describedby="origen_id-error"
-          >
-            <option value="">Selecciona un origen</option>
-            {datos?.origenes.map((o) => (
-              <option key={o.ubicacion.id} value={o.ubicacion.id}>
-                {o.sucursal_nombre ?? o.ubicacion.nombre} ·{" "}
-                {o.ubicacion.direccion}
-              </option>
-            ))}
-          </select>
-          <ErrorCampo campo="origen_id" error={operacion.error} />
-          <ErrorCampo campo="sucursal_id" error={operacion.error} />
-        </label>
+        {origenFijo ? (
+          <div className="campo-form">
+            <dl className="dato-fijo-form">
+              <dt>Sucursal de origen</dt>
+              <dd>
+                {origenFijo.sucursal_nombre ?? origenFijo.ubicacion.nombre} ·{" "}
+                {origenFijo.ubicacion.direccion}
+              </dd>
+            </dl>
+            <ErrorCampo campo="origen_id" error={operacion.error} />
+            <ErrorCampo campo="sucursal_id" error={operacion.error} />
+          </div>
+        ) : (
+          <label className="campo-form" htmlFor="origen_id">
+            Sucursal de origen
+            <select
+              id="origen_id"
+              required
+              disabled={!modalidad}
+              value={origen}
+              onChange={(e) => {
+                setOrigen(e.target.value);
+                setDestino("");
+              }}
+              aria-describedby="origen_id-error"
+            >
+              <option value="">Selecciona un origen</option>
+              {origenes.map((opcion) => (
+                <option key={opcion.ubicacion.id} value={opcion.ubicacion.id}>
+                  {opcion.sucursal_nombre ?? opcion.ubicacion.nombre} ·{" "}
+                  {opcion.ubicacion.direccion}
+                </option>
+              ))}
+            </select>
+            <ErrorCampo campo="origen_id" error={operacion.error} />
+            <ErrorCampo campo="sucursal_id" error={operacion.error} />
+          </label>
+        )}
         {especial ? (
           <Campo
             nombre="destino_especial"
             etiqueta="Descripción del destino especial"
+            value={destinoEspecial}
+            onChange={(e) => setDestinoEspecial(e.target.value)}
             required
             error={operacion.error}
           />
@@ -200,7 +434,7 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
               aria-describedby="destino_id-error"
             >
               <option value="">Selecciona un destino</option>
-              {datos?.destinos.map((d) => (
+              {destinos.map((d) => (
                 <option key={d.ubicacion.id} value={d.ubicacion.id}>
                   {d.sucursal_nombre ?? d.ubicacion.nombre} ·{" "}
                   {d.ubicacion.direccion}
@@ -216,12 +450,13 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
             id="tipo_servicio_id"
             name="tipo_servicio_id"
             required
-            defaultValue=""
+            value={servicio}
+            onChange={(e) => setServicio(e.target.value)}
             disabled={servicios.cargando}
             aria-describedby="tipo_servicio_id-error"
           >
             <option value="">Selecciona un servicio</option>
-            {servicios.datos?.resultados.map((s) => (
+            {tipos.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.nombre}
               </option>
@@ -229,6 +464,15 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
           </select>
           <ErrorCampo campo="tipo_servicio_id" error={operacion.error} />
         </label>
+        <Campo
+          nombre="cantidad_ordenes"
+          etiqueta="Número de órdenes"
+          type="number"
+          min={1}
+          max={2147483647}
+          step={1}
+          error={operacion.error}
+        />
         <Campo
           nombre="cantidad_tubos"
           etiqueta="Cantidad de tubos"
@@ -252,9 +496,9 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
           error={operacion.error}
         />
       </div>
-      {datos?.mensaje_disponibilidad && (
+      {disponibilidad && (
         <p className="aviso" role="status">
-          {datos.mensaje_disponibilidad}
+          {disponibilidad}
         </p>
       )}
       {datos && !datos.modalidades.length && (
@@ -264,8 +508,7 @@ function DatosSolicitud({ empresa }: { empresa: string }) {
         />
       )}
       <p className="ayuda-form">
-        Declara al menos un tubo o un frasco. Los cupos de tubos y frascos son
-        independientes. La asignación automática la realiza el servidor.
+        El número de órdenes es opcional. Declara al menos un tubo o un frasco.
       </p>
       <Campo
         nombre="notas"

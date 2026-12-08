@@ -20,6 +20,32 @@ export function ejemplosSeccion(titulo: string) {
     (match) => JSON.parse(match[1]),
   );
 }
+export const [resumenEmpresa, resumenEmpresaHistorico] = ejemplosSeccion(
+  "### `GET /api/v1/organizaciones/empresas/{empresa_id}/resumen-operativo/`",
+);
+export const cuentasElegibles = ejemplosSeccion(
+  "### `GET /api/v1/repartidores/cuentas-elegibles/`",
+)[0];
+export const serieEntregas = ejemplosSeccion(
+  "### `GET /api/v1/reportes/motoristas/entregas/`",
+)[0];
+export function serieEntregasPara(filtros: URLSearchParams) {
+  const fecha = filtros.get("fecha_hasta");
+  const motorista = serieEntregas.motoristas[0];
+  return {
+    empresa_id: filtros.get("empresa_id"),
+    fecha_desde: filtros.get("fecha_desde"),
+    fecha_hasta: fecha,
+    motoristas: [
+      {
+        ...motorista,
+        entregas_por_dia: [
+          { fecha_operativa: fecha, entregadas: motorista.total_periodo },
+        ],
+      },
+    ],
+  };
+}
 const agrupaciones = ejemplosSeccion(
   "### `GET /api/v1/solicitudes/agrupaciones/`",
 );
@@ -27,7 +53,12 @@ export const gruposSucursal = agrupaciones[0];
 export const gruposSolicitante = agrupaciones[1];
 const solicitudDocumento = ejemplosSeccion(
   "### `GET /api/v1/solicitudes/{solicitud_id}/`",
-)[0];
+).find(
+  (ejemplo) =>
+    typeof ejemplo.numero === "string" && Array.isArray(ejemplo.eventos),
+);
+if (!solicitudDocumento)
+  throw Error("El contrato no incluye una respuesta completa de la solicitud.");
 export const solicitud = {
   ...solicitudDocumento,
   // Los ejemplos de secciones distintas usan UUID de empresas diferentes.
@@ -40,10 +71,21 @@ export const usuario = ejemplosSeccion("### `GET /api/v1/usuarios/`")[0];
 export const historialRoles = ejemplosSeccion(
   "### `GET /api/v1/usuarios/{usuario_id}/roles/`",
 )[0];
+export const diagnosticoAsignacion = ejemplosSeccion(
+  "#### Diagnóstico de asignación",
+)[0].diagnostico_asignacion;
+export const pendienteAsignacion = ejemplosSeccion(
+  "### `GET /api/v1/solicitudes/pendientes-asignacion/`",
+)[0].resultados[0];
+export const proximaParada = ejemplosSeccion(
+  "#### Próxima parada en el detalle administrativo del motorista",
+)[0].proxima_parada;
 export const sucursal = ejemplosSeccion(
   "### `GET /api/v1/organizaciones/empresas/{empresa_id}/sucursales/`",
 )[0];
-const motoristaDocumento = ejemplosSeccion("### Motoristas")[2].resultados[0];
+const motoristaDocumento = ejemplosSeccion(
+  "### Listado de motoristas y disponibilidad",
+)[0].resultados[0];
 export const motorista = {
   ...motoristaDocumento,
   empresa_id: resumen.repartidor.empresa_id,

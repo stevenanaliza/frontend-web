@@ -1,14 +1,22 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import { useAuth } from "./auth";
 import { api, ApiError, parsear } from "./api";
 import { detalleSolicitudSchema, motoristaSchema } from "./contratos-admin";
-import { cantidad, validarCarga } from "./carga";
+import { cantidad, leerOrdenes, numeroOrdenes, validarCarga } from "./carga";
 import { Campo } from "./admin-comunes";
+import { Etiqueta, Panel, fechaHora, numero } from "./componentes";
 import { Formulario, SelectorRemoto, useOperacion } from "./formularios";
 import { puedeElegirEmpresa } from "./permisos";
 
 type Solicitud = z.infer<typeof detalleSolicitudSchema>;
+const estadosAntesDeRecoger = [
+  "PENDING",
+  "ASSIGNED",
+  "GOING_TO_PICKUP",
+  "AT_PICKUP",
+];
+
 export function OperacionesSolicitud({
   solicitud,
   actualizada,
@@ -18,18 +26,17 @@ export function OperacionesSolicitud({
 }) {
   const { perfil } = useAuth();
   const [accion, setAccion] = useState("");
+  const formulario = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (accion) formulario.current?.focus();
+  }, [accion]);
   const terminal = [
     "DELIVERED",
     "CANCELLED",
     "PICKUP_FAILED",
     "DELIVERY_FAILED",
   ].includes(solicitud.estado);
-  const antesRecoger = [
-    "PENDING",
-    "ASSIGNED",
-    "GOING_TO_PICKUP",
-    "AT_PICKUP",
-  ].includes(solicitud.estado);
+  const antesRecoger = estadosAntesDeRecoger.includes(solicitud.estado);
   const cargaConocida =
     solicitud.cantidad_tubos !== null && solicitud.cantidad_frascos != null;
   const asignar =
@@ -41,39 +48,67 @@ export function OperacionesSolicitud({
         : "solicitud.asignar",
     );
   const carga =
-    !terminal &&
-    (antesRecoger || !cargaConocida) &&
-    perfil?.permisos.includes("solicitud.asignar");
+    solicitud.puede_editar_carga ??
+    (!terminal &&
+      (antesRecoger || !cargaConocida) &&
+      Boolean(perfil?.permisos.includes("solicitud.asignar")));
   const cancelar =
     antesRecoger && perfil?.permisos.includes("solicitud.cancelar");
+  const diagnostico = solicitud.diagnostico_asignacion;
+  const cargaPendiente = diagnostico?.codigo === "CANTIDADES_PENDIENTES";
+  const sugerida =
+    cargaPendiente && carga
+      ? "carga"
+      : asignar && (diagnostico?.motoristas_elegibles ?? 0) > 0
+        ? "asignar"
+        : null;
+  const botonAsignar = asignar && (
+    <button
+      type="button"
+      className="boton primario"
+      onClick={() => setAccion("asignar")}
+    >
+      {solicitud.repartidor_asignado_id
+        ? "Reasignar motorista"
+        : "Asignar motorista"}
+    </button>
+  );
+  const botonCarga = carga && (
+    <button
+      type="button"
+      className={`boton ${sugerida === "carga" ? "primario" : "secundario"}`}
+      onClick={() => setAccion("carga")}
+    >
+      Editar carga
+    </button>
+  );
+  const asignarEnAcciones = sugerida !== "asignar" && botonAsignar;
+  const cargaEnAcciones = sugerida !== "carga" && botonCarga;
   return (
     <>
-      {!terminal && !cargaConocida && (
+      {diagnostico && (
+        <DiagnosticoAsignacion
+          datos={diagnostico}
+          accion={
+            sugerida === "carga"
+              ? botonCarga
+              : sugerida === "asignar"
+                ? botonAsignar
+                : null
+          }
+        />
+      )}
+      {!terminal && !cargaConocida && !cargaPendiente && (
         <p className="aviso" role="status">
-          Completa las cantidades no registradas antes de asignar un motorista.
-          Los valores desconocidos no equivalen a cero.
+          {carga
+            ? "Completa las cantidades no registradas antes de asignar un motorista."
+            : "La solicitud tiene cantidades pendientes de registrar."}
         </p>
       )}
-      {(asignar || carga || cancelar) && (
+      {(asignarEnAcciones || cargaEnAcciones || cancelar) && (
         <div className="acciones separacion-panel">
-          {asignar && (
-            <button
-              className="boton primario"
-              onClick={() => setAccion("asignar")}
-            >
-              {solicitud.repartidor_asignado_id
-                ? "Reasignar motorista"
-                : "Asignar motorista"}
-            </button>
-          )}
-          {carga && (
-            <button
-              className="boton secundario"
-              onClick={() => setAccion("carga")}
-            >
-              {!cargaConocida ? "Completar carga" : "Corregir carga"}
-            </button>
-          )}
+          {asignarEnAcciones}
+          {cargaEnAcciones}
           {cancelar && (
             <button
               className="boton secundario"
@@ -85,20 +120,74 @@ export function OperacionesSolicitud({
         </div>
       )}
       {accion && (
-        <Operacion
-          key={`${solicitud.id}:${accion}`}
-          accion={accion}
-          solicitud={solicitud}
-          cerrar={() => setAccion("")}
-          guardado={() => {
-            setAccion("");
-            actualizada();
-          }}
-        />
+        <div ref={formulario} tabIndex={-1}>
+          <Operacion
+            key={`${solicitud.id}:${accion}`}
+            accion={accion}
+            solicitud={solicitud}
+            cerrar={() => setAccion("")}
+            guardado={() => {
+              setAccion("");
+              actualizada();
+            }}
+          />
+        </div>
       )}
     </>
   );
 }
+
+function DiagnosticoAsignacion({
+  datos,
+  accion,
+}: {
+  datos: NonNullable<Solicitud["diagnostico_asignacion"]>;
+  accion: ReactNode;
+}) {
+  return (
+    <Panel
+      titulo="Diagnóstico de asignación"
+      extra={
+        <Etiqueta>
+          {datos.modo === "AUTOMATICA"
+            ? "Asignación automática"
+            : "Asignación manual"}
+        </Etiqueta>
+      }
+    >
+      <div className="panel-interior">
+        <strong>{datos.mensaje}</strong>
+        {accion && (
+          <div className="acciones acciones-diagnostico">{accion}</div>
+        )}
+        <dl className="definiciones">
+          <div>
+            <dt>Motoristas elegibles</dt>
+            <dd>{numero(datos.motoristas_elegibles)}</dd>
+          </div>
+          <div>
+            <dt>Consultado (UTC)</dt>
+            <dd>{fechaHora(datos.consultado_en, "UTC")}</dd>
+          </div>
+        </dl>
+        {datos.motivos.length > 0 && (
+          <dl className="definiciones">
+            {datos.motivos.map((motivo) => (
+              <div key={motivo.codigo}>
+                <dt>{motivo.mensaje}</dt>
+                <dd>
+                  {numero(motivo.motoristas)}{" "}
+                  {motivo.motoristas === 1 ? "motorista" : "motoristas"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 function Operacion({
   accion,
   solicitud,
@@ -114,6 +203,7 @@ function Operacion({
   const { perfil } = useAuth();
   const red = puedeElegirEmpresa(perfil);
   const operacion = useOperacion();
+  const antesRecoger = estadosAntesDeRecoger.includes(solicitud.estado);
   const titulo =
     accion === "asignar"
       ? solicitud.repartidor_asignado_id
@@ -153,12 +243,31 @@ function Operacion({
         } else if (accion === "carga") {
           ruta += "carga/";
           metodo = "PATCH";
-          const cantidades = validarCarga(
-            Number(datos.get("cantidad_tubos") ?? solicitud.cantidad_tubos),
-            Number(datos.get("cantidad_frascos") ?? solicitud.cantidad_frascos),
-          );
-          for (const campo of ["cantidad_tubos", "cantidad_frascos"] as const)
-            if (datos.has(campo)) cuerpo[campo] = cantidades[campo];
+          const ordenes = leerOrdenes(datos.get("cantidad_ordenes"));
+          if (ordenes !== undefined && ordenes !== solicitud.cantidad_ordenes)
+            cuerpo.cantidad_ordenes = ordenes;
+          const tubos = datos.get("cantidad_tubos");
+          const frascos = datos.get("cantidad_frascos");
+          const nuevas = {
+            cantidad_tubos: tubos ? Number(tubos) : solicitud.cantidad_tubos,
+            cantidad_frascos: frascos
+              ? Number(frascos)
+              : solicitud.cantidad_frascos,
+          };
+          const modificadas = (
+            ["cantidad_tubos", "cantidad_frascos"] as const
+          ).filter((campo) => nuevas[campo] !== solicitud[campo]);
+          if (modificadas.length) {
+            const cantidades = validarCarga(
+              nuevas.cantidad_tubos,
+              nuevas.cantidad_frascos,
+            );
+            for (const campo of modificadas) cuerpo[campo] = cantidades[campo];
+          }
+          if (Object.keys(cuerpo).length === 1)
+            throw new ApiError(400, {
+              detail: "Modifica al menos una cantidad antes de guardar.",
+            });
         } else {
           ruta += "transiciones/";
           cuerpo.estado_destino = "CANCELLED";
@@ -212,20 +321,30 @@ function Operacion({
       {accion === "carga" && (
         <>
           <p className="ayuda-form">
-            Después de recoger solo se pueden completar cantidades no
-            registradas. Las cantidades conocidas se conservan. El servidor
-            verifica ambos cupos.
+            {antesRecoger
+              ? "Corrige las órdenes, los tubos o los frascos e indica el motivo."
+              : "Completa las cantidades pendientes con el conteo confirmado."}
           </p>
           <div className="form-grid">
+            {antesRecoger ? (
+              <Campo
+                nombre="cantidad_ordenes"
+                etiqueta="Número de órdenes"
+                type="number"
+                min={1}
+                max={2147483647}
+                step={1}
+                defaultValue={solicitud.cantidad_ordenes ?? ""}
+                error={operacion.error}
+              />
+            ) : (
+              <p>
+                Número de órdenes: {numeroOrdenes(solicitud.cantidad_ordenes)}
+              </p>
+            )}
             {(["tubos", "frascos"] as const).map((tipo) => {
               const valor = solicitud[`cantidad_${tipo}`];
-              const editable =
-                [
-                  "PENDING",
-                  "ASSIGNED",
-                  "GOING_TO_PICKUP",
-                  "AT_PICKUP",
-                ].includes(solicitud.estado) || valor == null;
+              const editable = antesRecoger || valor == null;
               return editable ? (
                 <Campo
                   key={tipo}
@@ -236,7 +355,7 @@ function Operacion({
                   max={2147483647}
                   step={1}
                   defaultValue={valor ?? ""}
-                  required
+                  required={!antesRecoger}
                   error={operacion.error}
                 />
               ) : (

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { empresaSchema, ubicacionEmpresaSchema } from "./contratos-admin";
+import {
+  empresaSchema,
+  solicitudSchema,
+  sucursalSchema,
+  ubicacionEmpresaSchema,
+} from "./contratos-admin";
 import { limitesEfectivosSchema } from "./limites-motoristas";
 
 export const empresaDetalleSchema = empresaSchema.extend({
@@ -10,6 +15,55 @@ export const empresaDetalleSchema = empresaSchema.extend({
   correo: z.string().nullable(),
   pais: z.object({ id: z.string(), iso2: z.string(), nombre: z.string() }),
 });
+const contadorOperacion = z.number().int().nonnegative();
+const repartidorOperacionSchema = z.object({
+  id: z.string(),
+  nombres: z.string(),
+  apellidos: z.string(),
+});
+export const resumenOperativoEmpresaSchema = z.object({
+  empresa_id: z.string(),
+  fecha_operativa: z.iso.date(),
+  zona_horaria_operativa: z.string(),
+  entregadas_hoy: contadorOperacion,
+  servicios_en_curso: contadorOperacion.nullable(),
+  pendientes_asignacion: contadorOperacion.nullable(),
+  entregas_sin_motorista: contadorOperacion,
+  entregas_por_motorista: z.array(
+    z.object({
+      repartidor: repartidorOperacionSchema,
+      entregadas_hoy: contadorOperacion,
+    }),
+  ),
+  servicios_activos: z.array(
+    z.object({
+      repartidor: repartidorOperacionSchema,
+      parada: z.object({
+        orden: z.number().int().positive(),
+        solicitud_id: z.string(),
+        numero_solicitud: z.string(),
+        estado_solicitud: z.string(),
+        tipo: z.enum(["RECOLECCION", "ENTREGA", "ENVIO_ESPECIAL"]),
+        ubicacion: solicitudSchema.shape.origen.nullable(),
+        destino_especial: z.string().nullable(),
+      }),
+    }),
+  ),
+  destinos_completados: z.array(
+    z.object({
+      solicitud_id: z.string(),
+      numero_solicitud: z.string(),
+      entregada_en: z.iso.datetime({ offset: true }),
+      repartidor: repartidorOperacionSchema.nullable(),
+      destino: solicitudSchema.shape.origen.nullable(),
+      destino_especial: z.string().nullable(),
+    }),
+  ),
+});
+export type ResumenOperativoEmpresa = z.infer<
+  typeof resumenOperativoEmpresaSchema
+>;
+
 export const catalogoSchema = z.object({
   resultados: z.array(
     z.object({ id: z.string(), codigo: z.string(), nombre: z.string() }),
@@ -59,3 +113,6 @@ export const ubicacionGestionSchema = ubicacionEmpresaSchema.extend({
   }),
 });
 export type UbicacionGestion = z.infer<typeof ubicacionGestionSchema>;
+export const altaUbicacionConSucursalSchema = ubicacionGestionSchema.extend({
+  sucursal: sucursalSchema,
+});

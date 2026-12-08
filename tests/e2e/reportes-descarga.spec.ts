@@ -1,12 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { lista, perfil, tokens, motorista } from "../fixtures";
+import {
+  lista,
+  perfil,
+  serieEntregasPara,
+  tokens,
+  motorista,
+} from "../fixtures";
 import type { Perfil } from "../../src/contratos";
 import { tiposReporte } from "../../src/archivos-reporte";
 
+const perfilConGrafica: Perfil = {
+  ...perfil,
+  permisos: [...perfil.permisos, "empresa.ver"],
+};
+
 async function preparar(
   page: Page,
-  usuario: Perfil = perfil,
+  usuario: Perfil = perfilConGrafica,
   abrirReportes = true,
 ) {
   const peticiones: {
@@ -14,6 +26,7 @@ async function preparar(
     bearer: string | undefined;
     tipo: "motoristas" | "servicios";
   }[] = [];
+  const consultasGrafica: URL[] = [];
   const control = { status: 200, html: false, errorFormato: "" };
   await page.route("https://fonts.googleapis.com/**", (ruta) =>
     ruta.fulfill({ status: 200, contentType: "text/css", body: "" }),
@@ -44,6 +57,10 @@ async function preparar(
     if (url.pathname.endsWith("iniciar-sesion/")) return json(tokens);
     if (url.pathname.endsWith("mi-perfil/")) return json(usuario);
     if (url.pathname.endsWith("/repartidores/resumenes/")) return json(lista);
+    if (url.pathname.endsWith("/reportes/motoristas/entregas/")) {
+      consultasGrafica.push(url);
+      return json(serieEntregasPara(url.searchParams));
+    }
 
     const tipo = url.pathname.endsWith("/reportes/motoristas/descargar/")
       ? "motoristas"
@@ -102,8 +119,186 @@ async function preparar(
       page.getByRole("heading", { name: "Reportes", exact: true }),
     ).toBeVisible();
   }
-  return { peticiones, control };
+  return { peticiones, control, consultasGrafica };
 }
+
+test("la gráfica compara todos los motoristas y admite selección múltiple por rango", async ({
+  page,
+}) => {
+  await preparar(page);
+  const panel = page.getByRole("region", { name: "Viajes por motorista" });
+  await expect(panel.getByRole("list")).toBeVisible();
+  const filtros: URLSearchParams[] = [];
+  await page.route("**/api/v1/reportes/motoristas/entregas/**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    filtros.push(query);
+    return route.fulfill({
+      json: {
+        empresa_id: query.get("empresa_id"),
+        fecha_desde: query.get("fecha_desde"),
+        fecha_hasta: query.get("fecha_hasta"),
+        motoristas: [
+          {
+            repartidor: {
+              id: "motorista-ana",
+              nombres: "Ana",
+              apellidos: "Paz",
+            },
+            total_periodo: 3,
+            entregas_por_dia: [
+              { fecha_operativa: "2025-11-01", entregadas: 3 },
+            ],
+          },
+          {
+            repartidor: {
+              id: "motorista-luis",
+              nombres: "Luis",
+              apellidos: "Mora",
+            },
+            total_periodo: 5,
+            entregas_por_dia: [
+              { fecha_operativa: "2025-10-31", entregadas: 1 },
+              { fecha_operativa: "2025-11-02", entregadas: 4 },
+            ],
+          },
+          ...[
+            { id: "motorista-elena", nombre: "Elena", entregas: 2 },
+            { id: "motorista-marta", nombre: "Marta", entregas: 1 },
+            { id: "motorista-rafael", nombre: "Rafael", entregas: 1 },
+          ].map(({ id, nombre, entregas }) => ({
+            repartidor: { id, nombres: nombre, apellidos: "Díaz" },
+            total_periodo: entregas,
+            entregas_por_dia: [
+              { fecha_operativa: "2025-11-02", entregadas: entregas },
+            ],
+          })),
+        ],
+      },
+    });
+  });
+  await panel.getByLabel("Desde").fill("2025-11-01");
+  await panel.getByLabel("Hasta").fill("2025-10-31");
+  await panel.getByRole("button", { name: "Comparar" }).click();
+  await expect(panel.getByRole("alert")).toContainText("igual o posterior");
+  expect(filtros).toHaveLength(0);
+  await panel.getByLabel("Desde").fill("2025-10-31");
+  await panel.getByLabel("Hasta").fill("2025-11-02");
+  await panel.getByRole("button", { name: "Comparar" }).click();
+  await expect(panel.getByRole("status")).toContainText(
+    "Total del período · 12 entregas completadas",
+  );
+  const grafico = panel.getByRole("img", {
+    name: "Gráfico de líneas de entregas acumuladas por fecha",
+  });
+  await expect(grafico).toBeVisible();
+  await expect
+    .poll(() =>
+      grafico.evaluate((lienzo: HTMLCanvasElement) =>
+        lienzo
+          .getContext("2d")!
+          .getImageData(0, 0, lienzo.width, lienzo.height)
+          .data.some((valor, indice) => indice % 4 === 3 && valor > 0),
+      ),
+    )
+    .toBe(true);
+  const leyenda = panel
+    .getByRole("list", { name: "Motoristas por entregas completadas" })
+    .getByRole("listitem");
+  await expect(leyenda).toHaveCount(5);
+  await expect(grafico).toHaveAccessibleDescription("Todos los motoristas (5)");
+  await expect(leyenda.nth(0)).toContainText("Luis Mora");
+  await expect(leyenda.nth(0)).toContainText("5 entregas");
+  await expect(leyenda.nth(1)).toContainText("Ana Paz");
+  await expect(leyenda.nth(1)).toContainText("3 entregas");
+  const imagen = async () =>
+    createHash("sha256")
+      .update(
+        await grafico.evaluate((lienzo: HTMLCanvasElement) =>
+          lienzo.toDataURL(),
+        ),
+      )
+      .digest("hex");
+  const graficoAlCierre = await imagen();
+  const dia = panel.getByRole("slider", { name: "Día del gráfico" });
+  await dia.press("Home");
+  await expect(dia).toHaveAttribute("aria-valuetext", /31.*octubre/);
+  await expect(leyenda.nth(0)).toContainText("1 entrega");
+  await expect(leyenda.nth(1)).toContainText("0 entregas");
+  await expect.poll(imagen).not.toBe(graficoAlCierre);
+  const ana = panel.getByRole("checkbox", { name: "Ana Paz" });
+  const rafael = panel.getByRole("checkbox", { name: "Rafael Díaz" });
+  const todos = panel.getByRole("button", { name: "Ver todos" });
+  await expect(ana).not.toBeChecked();
+  await expect(rafael).not.toBeChecked();
+  await expect(todos).toBeDisabled();
+
+  const graficoCompleto = await imagen();
+  await ana.press("Space");
+  await expect(ana).toBeChecked();
+  await expect(grafico).toHaveAccessibleDescription("1 de 5 motoristas");
+  await expect(
+    panel.getByText("Total de la selección · 3 entregas", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(imagen).not.toBe(graficoCompleto);
+  const graficoAna = await imagen();
+  await panel.getByText("Rafael Díaz", { exact: true }).click();
+  await expect(rafael).toBeChecked();
+  await expect(grafico).toHaveAccessibleDescription("2 de 5 motoristas");
+  await expect(
+    panel.getByText("Total de la selección · 4 entregas", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(imagen).not.toBe(graficoAna);
+  await expect(leyenda).toHaveCount(5);
+
+  await ana.uncheck();
+  await rafael.uncheck();
+  await expect(grafico).toHaveAccessibleDescription("Todos los motoristas (5)");
+  await expect.poll(imagen).toBe(graficoCompleto);
+  await rafael.check();
+  await todos.click();
+  await expect(rafael).not.toBeChecked();
+  await expect(grafico).toHaveAccessibleDescription("Todos los motoristas (5)");
+
+  await dia.press("End");
+  await expect(leyenda.nth(0)).toContainText("5 entregas");
+  expect(filtros.map((query) => Object.fromEntries(query))).toEqual([
+    {
+      fecha_desde: "2025-10-31",
+      fecha_hasta: "2025-11-02",
+      empresa_id: perfil.empresa.id,
+    },
+  ]);
+  await page.setViewportSize({ width: 320, height: 900 });
+  const desde = await panel.getByLabel("Desde").boundingBox();
+  const hasta = await panel.getByLabel("Hasta").boundingBox();
+  expect(hasta!.y).toBeGreaterThan(desde!.y + desde!.height);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("los períodos rápidos aplican las fechas de Honduras incluso al cambiar de año", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-01-03T04:30:00Z"));
+  const { consultasGrafica } = await preparar(page);
+  const panel = page.getByRole("region", { name: "Viajes por motorista" });
+  for (const [atajo, desde, hasta] of [
+    ["Últimos 7 días", "2025-12-27", "2026-01-02"],
+    ["Este mes", "2026-01-01", "2026-01-02"],
+    ["Mes anterior", "2025-12-01", "2025-12-31"],
+  ]) {
+    await panel.getByRole("button", { name: atajo, exact: true }).click();
+    await expect(panel.getByLabel("Desde")).toHaveValue(desde);
+    await expect(panel.getByLabel("Hasta")).toHaveValue(hasta);
+    await expect
+      .poll(() => consultasGrafica.at(-1)?.searchParams.get("fecha_desde"))
+      .toBe(desde);
+    expect(consultasGrafica.at(-1)?.searchParams.get("fecha_hasta")).toBe(
+      hasta,
+    );
+  }
+});
 
 test("resumen mensual y quincenal envía solo los filtros 0.57", async ({
   page,
@@ -245,7 +440,7 @@ test("403 y HTML inesperado no se guardan como archivo", async ({ page }) => {
 
 test("Network global no envía empresa", async ({ page }) => {
   const red: Perfil = {
-    ...perfil,
+    ...perfilConGrafica,
     empresa: null,
     roles: perfil.roles.map((rol) => ({
       ...rol,
@@ -254,7 +449,12 @@ test("Network global no envía empresa", async ({ page }) => {
       empresa_id: null,
     })),
   };
-  const { peticiones } = await preparar(page, red);
+  const { peticiones, consultasGrafica } = await preparar(page, red);
+  await expect(
+    page.getByRole("region", { name: "Viajes por motorista" }).getByRole("img"),
+  ).toBeVisible();
+  expect(consultasGrafica).toHaveLength(1);
+  expect(consultasGrafica[0].searchParams.has("empresa_id")).toBe(false);
   const panel = page.getByRole("region", { name: "Resumen de motoristas" });
   await panel.getByLabel("Mes y año").fill("2026-10");
   const listo = page.waitForEvent("download");
@@ -276,8 +476,23 @@ test("el alcance de sucursal no ofrece reportes completos", async ({
   );
   await page.goto("/reportes");
   await expect(
-    page.getByRole("heading", { name: "No tienes acceso a las descargas" }),
+    page.getByRole("heading", { name: "No tienes acceso a los reportes" }),
   ).toBeVisible();
+});
+
+test("el permiso de gráfico de sucursal permite consultar la serie y conserva el alcance de descargas", async ({
+  page,
+}) => {
+  await preparar(page, {
+    ...perfilConGrafica,
+    roles: perfil.roles.map((rol) => ({ ...rol, tipo_alcance: "SUCURSAL" })),
+  });
+  await expect(
+    page.getByRole("region", { name: "Viajes por motorista" }).getByRole("img"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Reportes administrativos" }),
+  ).toHaveCount(0);
 });
 
 test("la descarga se cancela al salir de la pantalla", async ({ page }) => {

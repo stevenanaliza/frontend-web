@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { cantidadSchema } from "./carga";
 import type { Perfil } from "./contratos";
 
+const limiteCarga = cantidadSchema.min(1);
 const limites = {
-  limite_frascos: z.number().int().min(1).max(2147483647).optional(),
-  limite_tubos: z.number().int().min(1).max(2147483647),
+  limite_ordenes: limiteCarga.optional(),
+  limite_frascos: limiteCarga.optional(),
+  limite_tubos: limiteCarga,
   limite_solicitudes: z.number().int().min(1).max(5),
 };
 export const limitesEfectivosSchema = z.object({

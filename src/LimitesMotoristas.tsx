@@ -128,6 +128,7 @@ function ConfiguracionLimites({
   if (!perfil) return null;
   const permitido = puedeConfigurarLimites(perfil, datos);
   const red = datos.alcance === "RED";
+  const admiteOrdenes = datos.limite_ordenes !== undefined;
   return (
     <>
       {mensaje && <Exito>{mensaje}</Exito>}
@@ -146,6 +147,12 @@ function ConfiguracionLimites({
               : "Estos límites se aplican a todos los motoristas de esta empresa; las demás empresas conservan su configuración."}
           </p>
           <dl className="datos-detalle">
+            {admiteOrdenes && (
+              <div>
+                <dt>Órdenes por motorista</dt>
+                <dd>{cantidad(datos.limite_ordenes)}</dd>
+              </div>
+            )}
             <div>
               <dt>Tubos por motorista</dt>
               <dd>{numero(datos.limite_tubos)}</dd>
@@ -160,9 +167,9 @@ function ConfiguracionLimites({
             </div>
           </dl>
           <p className="ayuda-form">
-            Los cupos de tubos y frascos son independientes e individuales por
-            motorista. La disponibilidad depende de la carga y del estado
-            operativo que calcula el servidor.
+            {admiteOrdenes
+              ? "El cupo de órdenes suma las órdenes de las solicitudes activas del motorista. Cada solicitud puede contener varias órdenes."
+              : "Los cupos de tubos y frascos son independientes. La disponibilidad depende de la carga y del estado operativo que calcula el servidor."}
           </p>
           {permitido ? (
             !editar && (
@@ -173,7 +180,11 @@ function ConfiguracionLimites({
                   operacion.setError(null);
                   setEditar(true);
                   requestAnimationFrame(() =>
-                    document.getElementById("limite_tubos")?.focus(),
+                    document
+                      .getElementById(
+                        admiteOrdenes ? "limite_ordenes" : "limite_tubos",
+                      )
+                      ?.focus(),
                   );
                 }}
               >
@@ -204,11 +215,15 @@ function ConfiguracionLimites({
             </p>
           }
           enviar={async (form) => {
+            const ordenes = admiteOrdenes
+              ? Number(form.get("limite_ordenes"))
+              : undefined;
             const actualizado = parsear(
               limitesMotoristasSchema,
               await api.solicitar(ruta, {
                 method: "PATCH",
                 body: JSON.stringify({
+                  limite_ordenes: ordenes,
                   limite_tubos: Number(form.get("limite_tubos")),
                   limite_frascos: Number(form.get("limite_frascos")),
                   limite_solicitudes: Number(form.get("limite_solicitudes")),
@@ -223,15 +238,34 @@ function ConfiguracionLimites({
                 actualizado.empresa_id !== datos.empresa_id)
             )
               throw new ContratoError(["alcance", "empresa_id"]);
+            if (ordenes !== undefined && actualizado.limite_ordenes !== ordenes)
+              throw new ContratoError(["limite_ordenes"]);
+            const resumenOrdenes =
+              actualizado.limite_ordenes === undefined
+                ? ""
+                : `${numero(actualizado.limite_ordenes)} órdenes, `;
             setEditar(false);
             setDatos(actualizado);
             setMensaje(
-              `Límites actualizados: ${actualizado.limite_tubos} tubos, ${cantidad(actualizado.limite_frascos)} frascos y ${actualizado.limite_solicitudes} solicitudes activas por motorista.`,
+              `Límites actualizados: ${resumenOrdenes}${actualizado.limite_tubos} tubos, ${cantidad(actualizado.limite_frascos)} frascos y ${actualizado.limite_solicitudes} solicitudes activas por motorista.`,
             );
             invalidarConsultasMotoristas();
           }}
         >
           <div className="form-grid">
+            {admiteOrdenes && (
+              <Campo
+                nombre="limite_ordenes"
+                etiqueta="Límite de órdenes por motorista"
+                type="number"
+                min={1}
+                max={2147483647}
+                step={1}
+                defaultValue={datos.limite_ordenes}
+                required
+                error={operacion.error}
+              />
+            )}
             <Campo
               nombre="limite_tubos"
               etiqueta="Límite de tubos por motorista"

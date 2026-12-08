@@ -42,7 +42,7 @@ El usuario confirmó una sesión abierta. Computer Use se detuvo al no poder ide
 
 1. Alta de usuarios y gestión de roles. La envoltura y los campos de roles asignables se comprobaron leyendo la vista y el serializador del backend, sin modificarlos. La evidencia se registra en `CONTRATOS_WEB_VERIFICADOS.md`.
 2. Restablecimiento administrativo de contraseñas y cambio de la propia cuenta cuando está autorizado por esa misma API. Incluye confirmación de contraseña y cierre de sesiones; no crea una API pública de recuperación inexistente.
-3. Alta de sucursales con selector paginado de ubicaciones aprobadas; alta de perfiles de motorista y registro de motocicletas.
+3. Alta de sucursales con selector paginado de ubicaciones aprobadas; alta integral de cuenta, perfil de motorista y motocicleta.
 4. Asignación/reasignación, corrección de tubos y cancelación de solicitudes con motivo y validación definitiva en Django.
 5. Autenticación directa de React a Django mediante JWT, conservando las rutas oficiales y sus errores. El par se guarda en sessionStorage por backend Corporate; la renovación se coordina dentro de la pestaña y las operaciones de escritura no se repiten. La salida o el cambio de contraseña propia eliminan las credenciales; las respuestas pendientes no pueden restaurarlas.
 6. Publicación estática en Vercel, con reescritura de rutas React y encabezados en `vercel.json`. Se retiraron el servidor Node de sesiones, las cookies del panel, sus pruebas y las variables privadas asociadas. Node queda como herramienta de desarrollo, compilación y pruebas.
@@ -50,18 +50,18 @@ El usuario confirmó una sesión abierta. Computer Use se detuvo al no poder ide
 ## Dependencias externas y límites restantes
 
 - Validación de datos autenticados reales con la cuenta del usuario: no se completó mediante la herramienta de Chrome por la limitación de identificación de URL indicada arriba.
-- El frontend está publicado en `https://frontend-web-eight-self.vercel.app`, conectado con `https://vitago.onrender.com` mediante JWT directo. La publicación del 27 de octubre corrigió el origen compilado y las rutas internas: salud 200, perfil anónimo 401, login vacío 400 con CORS, y rutas de React 200. La evidencia y el diagnóstico histórico están en `deploy/README.md`. Sigue pendiente comprobar una sesión administrativa real.
+- El frontend debe publicarse en `https://frontend-web-eight-self.vercel.app`, conectado con `https://vitago-back.interactivecore.app` mediante JWT directo. La publicación del 27 de octubre y sus comprobaciones contra el origen anterior se conservan como evidencia histórica en `deploy/README.md`. Sigue pendiente desplegar el nuevo origen y comprobar una sesión administrativa real.
 - Los JWT se guardan en sessionStorage y son accesibles al JavaScript de la aplicación. La recuperación corresponde a la pestaña; no se ofrece la sesión compartida automática del servidor anterior. Si Django revoca otras sesiones, sus siguientes consultas exigirán un nuevo acceso.
 - El contrato no ofrece recuperación por correo, cambio personal con contraseña anterior ni edición de sucursales existentes. Esos endpoints requieren ampliación por el equipo del backend; no se han inventado.
 
 ## Ampliación administrativa · 2026-10-28
 
-- Entrada Administración con accesos visibles a crear solicitudes, usuarios, sucursales, ubicaciones, motocicletas y motoristas, según permisos.
+- Entrada Administración con accesos visibles a crear solicitudes, usuarios, sucursales, ubicaciones y motoristas con su motocicleta, según permisos.
 - Creación de solicitudes con catálogos de origen/destino por modalidad, servicios, prioridades, cantidad de tubos y varios artículos. El resultado refleja la asignación automática del servidor. Se conservan valores y errores por campo tras un rechazo.
 - Empresas con datos de contacto y accesos a sus directorios; ubicaciones con alta manual, país de la empresa, coordenadas y aprobación; flota con directorio y alta independiente de motocicletas.
 - Las credenciales, el contrato JWT y los permisos de Django permanecen vigentes. Consultar catálogos operativos no concede acceso administrativo. Los botones de reintento dentro de formularios no disparan su envío.
 - Capturas verificadas en escritorio, tablet y teléfono. Compilación, 36 pruebas unitarias y 41 escenarios completos de navegador aprobados; la revisión final de formularios incluye además la regresión del reintento.
-- No se modificaron backend ni móvil. La API no ofrece alta/edición de datos generales de empresa, edición de sucursales o vehículos existentes, ni cambio de usuario o motocicleta de un motorista creado. La actualización 0.41.0 añade un subrecurso de límites compartidos.
+- No se modificaron backend ni móvil. La API no ofrece alta/edición de datos generales de empresa ni edición de sucursales. El contrato del 6 de noviembre retira el POST/PATCH independiente de Vehículos y concentra el alta/edición de la motocicleta, el usuario y la activación en Motoristas. La actualización 0.41.0 conserva el subrecurso separado de límites compartidos.
 
 ## Adaptación local al contrato 0.41.0
 

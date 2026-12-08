@@ -48,6 +48,69 @@ textarea {
   position: relative;
   overscroll-behavior-x: contain;
 }
+.tarjeta-etiqueta {
+  display: none;
+}
+.tabla-adaptable {
+  position: relative;
+  container: listado / inline-size;
+}
+.tabla-adaptable table {
+  table-layout: fixed;
+  white-space: normal;
+}
+.tabla-adaptable th,
+.tabla-adaptable .fila-resumen > td {
+  padding: 12px clamp(8px, 1cqi, 16px);
+  overflow-wrap: anywhere;
+}
+.tabla-adaptable .fila-resumen .etiqueta {
+  max-width: 100%;
+  margin: 0;
+  font-size: 11px;
+  white-space: normal;
+}
+@container listado (max-width: 52rem) {
+  .tabla-adaptable table,
+  .tabla-adaptable tbody,
+  .tabla-adaptable .fila-edicion,
+  .tabla-adaptable .fila-edicion > td {
+    display: block;
+  }
+  .tabla-adaptable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tabla-adaptable .fila-resumen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 12px 16px;
+    padding: 16px;
+    border-bottom: 1px solid var(--separator);
+  }
+  .tabla-adaptable .fila-resumen:last-child {
+    border-bottom: 0;
+  }
+  .tabla-adaptable .fila-resumen > td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .tabla-adaptable .celda-ancha {
+    grid-column: 1 / -1;
+  }
+  .tabla-adaptable .tarjeta-etiqueta {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+}
 .sr-only {
   padding: 0;
   margin: -1px;
@@ -59,6 +122,79 @@ textarea {
   padding-top: env(safe-area-inset-top, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.sidebar .ajustar-menu {
+  display: none;
+}
+@media (min-width: 1025px) {
+  .sidebar .ajustar-menu {
+    display: inline-flex;
+    flex: 0 0 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .sidebar-marca {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    gap: 8px;
+    padding-inline: 16px;
+    background: var(--surface);
+  }
+  .menu-compacto {
+    --ancho-menu-compacto: 4.5rem;
+  }
+  .menu-compacto .sidebar {
+    width: var(--ancho-menu-compacto);
+  }
+  .menu-compacto .app-principal {
+    margin-left: var(--ancho-menu-compacto);
+  }
+  .menu-compacto .sidebar-marca {
+    flex-direction: column;
+    padding: 12px 0;
+  }
+  .menu-compacto .sidebar .ajustar-menu {
+    width: 40px;
+  }
+  .menu-compacto .sidebar :is(.sidebar-texto, .marca > div) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .menu-compacto
+    .sidebar
+    :is(
+      .nav-etiqueta,
+      .seguridad,
+      .usuario-sidebar > div,
+      .empresa-contexto > div
+    ) {
+    display: none;
+  }
+  .menu-compacto .empresa-contexto {
+    justify-content: center;
+    margin: 0 8px 12px;
+    padding: 6px 0;
+  }
+  .menu-compacto .sidebar nav,
+  .menu-compacto .sidebar-inferior {
+    padding-inline: 8px;
+  }
+  .menu-compacto .sidebar nav a,
+  .menu-compacto .sidebar-cuenta,
+  .menu-compacto .usuario-sidebar,
+  .menu-compacto .sidebar .cerrar-sesion > .boton {
+    justify-content: center;
+    width: 100%;
+    padding-inline: 0;
+  }
+  .menu-compacto .sidebar nav a.active::before {
+    left: -8px;
+  }
 }
 .login {
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
@@ -95,7 +231,7 @@ textarea {
     position: fixed;
     inset: 0;
     border: 0;
-    background: #1b2f4b70;
+    background: var(--overlay);
     z-index: 25;
   }
   .barra-superior {
@@ -133,6 +269,50 @@ textarea {
   }
 }
 @media (max-width: 600px) {
+  .tabla-tarjetas,
+  .tabla-tarjetas > tbody {
+    display: block;
+    min-width: 0;
+  }
+  .tabla-tarjetas > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tabla-tarjetas > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .tabla-tarjetas > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tabla-tarjetas .tarjeta-ancho {
+    grid-column: 1 / -1;
+  }
+  .tabla-tarjetas .tarjeta-etiqueta {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .tabla-tarjetas .tarjeta-accion > small + .boton {
+    margin-top: 8px;
+  }
+  .tabla-tarjetas > tbody > .fila-gestion-ubicacion {
+    padding: 12px;
+  }
   .login,
   .form-grid {
     grid-template-columns: minmax(0, 1fr);

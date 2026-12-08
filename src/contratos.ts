@@ -14,6 +14,12 @@ export const tokensSchema = z.object({
   sesion_id: z.string(),
 });
 export type Tokens = z.infer<typeof tokensSchema>;
+export const solicitudRecuperacionSchema = z.object({
+  detail: z.string().min(1),
+});
+export const avisoRestablecimientoSchema = z.object({
+  email_sent: z.boolean(),
+});
 const organizacion = z
   .object({ id: z.string(), nombre: z.string() })
   .nullable();

@@ -1,4 +1,4 @@
-import { cantidad } from "./carga";
+import { cantidad, numeroOrdenes } from "./carga";
 import {
   Link,
   useLocation,
@@ -9,6 +9,9 @@ import {
   ArrowLeft,
   ArrowRight,
   Building2,
+  ClipboardList,
+  Clock3,
+  RefreshCw,
   UserRound,
   Package,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import {
   estadosSolicitud,
   grupoSolicitanteSchema,
   grupoSucursalSchema,
+  modalidadesSolicitud,
   solicitudSchema,
   type GrupoSolicitud,
 } from "./contratos-admin";
@@ -39,15 +43,193 @@ import {
 } from "./componentes";
 import { EvidenciasSolicitud } from "./evidencias";
 import { OperacionesSolicitud } from "./OperacionesSolicitud";
+import { HistorialSolicitud } from "./HistorialSolicitud";
+import { PendientesAsignacion } from "./PendientesAsignacion";
 import { Exito } from "./formularios";
+import { zonaHonduras } from "./ordenes-evidencias";
 import { useState } from "react";
-import { empresaDeConsulta, puedeElegirEmpresa } from "./permisos";
+import {
+  empresaDeConsulta,
+  puedeElegirEmpresa,
+  rutaSolicitudes,
+} from "./permisos";
+import "./Solicitudes.css";
+
+type Agrupacion = "sucursal" | "solicitante";
+type VistaSolicitudes = "recientes" | "atender" | Agrupacion;
+
+const filtrosAtencion = [
+  { clave: "sin-asignar", nombre: "Sin asignar", estado: "PENDING" },
+  { clave: "prioritarias", nombre: "Prioritarias", prioridad: "PRIORITY" },
+  {
+    clave: "recoleccion-fallida",
+    nombre: "Recolección fallida",
+    estado: "PICKUP_FAILED",
+  },
+  {
+    clave: "entrega-fallida",
+    nombre: "Entrega fallida",
+    estado: "DELIVERY_FAILED",
+  },
+];
+type FiltroAtencion = (typeof filtrosAtencion)[number];
 
 export function Solicitudes() {
   const { perfil } = useAuth();
   const [params, setParams] = useSearchParams();
-  const por = params.get("por") === "solicitante" ? "solicitante" : "sucursal";
+  const por = params.get("por");
+  const tieneGrupoAnterior =
+    por === null && (params.has("grupo") || params.has("pagina_grupos"));
+  const vista: VistaSolicitudes =
+    por === "solicitante" || por === "atender"
+      ? por
+      : por === "sucursal" || tieneGrupoAnterior
+        ? "sucursal"
+        : "recientes";
   const empresa = empresaDeConsulta(perfil, params.get("empresa_id"));
+  const atencion =
+    vista === "atender"
+      ? (filtrosAtencion.find(
+          (filtro) => filtro.clave === params.get("atencion"),
+        ) ?? filtrosAtencion[0])
+      : undefined;
+  function cambiarVista(valor: VistaSolicitudes) {
+    if (valor === vista) return;
+    const siguiente = new URLSearchParams(params);
+    if (valor === "recientes") siguiente.delete("por");
+    else siguiente.set("por", valor);
+    [
+      "grupo",
+      "nombre_grupo",
+      "pagina",
+      "pagina_grupos",
+      "estado",
+      "prioridad",
+      "atencion",
+      "solo_con_demora",
+      "sucursal_id",
+      "nombre_sucursal",
+    ].forEach((k) => siguiente.delete(k));
+    setParams(siguiente);
+  }
+  function cambiarAtencion(clave: string) {
+    if (clave === atencion?.clave) return;
+    const siguiente = new URLSearchParams(params);
+    siguiente.set("atencion", clave);
+    ["pagina", "solo_con_demora", "sucursal_id", "nombre_sucursal"].forEach(
+      (campo) => siguiente.delete(campo),
+    );
+    setParams(siguiente);
+  }
+  return (
+    <>
+      <Cabecera
+        titulo="Solicitudes"
+        texto="Revisa quién solicitó cada traslado y en qué estado está."
+        accion={
+          perfil?.permisos.includes("solicitud.crear") ? (
+            <Link className="boton primario" to="/solicitudes/nueva">
+              Crear solicitud
+            </Link>
+          ) : undefined
+        }
+      />
+      <div
+        className="grupo-modo vistas-solicitudes"
+        role="group"
+        aria-label="Vistas de solicitudes"
+      >
+        <button
+          className={`boton ${vista === "recientes" ? "primario" : "secundario"}`}
+          aria-pressed={vista === "recientes"}
+          onClick={() => cambiarVista("recientes")}
+        >
+          <Clock3 size={17} aria-hidden="true" />
+          Más recientes
+        </button>
+        <button
+          className={`boton ${vista === "atender" ? "primario" : "secundario"}`}
+          aria-pressed={vista === "atender"}
+          onClick={() => cambiarVista("atender")}
+        >
+          <ClipboardList size={17} aria-hidden="true" />
+          Por atender
+        </button>
+        <button
+          className={`boton ${vista === "sucursal" ? "primario" : "secundario"}`}
+          aria-pressed={vista === "sucursal"}
+          onClick={() => cambiarVista("sucursal")}
+        >
+          <Building2 size={17} aria-hidden="true" />
+          Por sucursal
+        </button>
+        <button
+          className={`boton ${vista === "solicitante" ? "primario" : "secundario"}`}
+          aria-pressed={vista === "solicitante"}
+          onClick={() => cambiarVista("solicitante")}
+        >
+          <UserRound size={17} aria-hidden="true" />
+          Por solicitante
+        </button>
+      </div>
+      {atencion && (
+        <div
+          className="filtros-atencion"
+          role="group"
+          aria-label="Filtros por atender"
+        >
+          {filtrosAtencion.map(({ clave, nombre }) => (
+            <button
+              key={clave}
+              type="button"
+              className="boton secundario"
+              aria-pressed={atencion.clave === clave}
+              onClick={() => cambiarAtencion(clave)}
+            >
+              {nombre}
+            </button>
+          ))}
+        </div>
+      )}
+      {vista === "sucursal" || vista === "solicitante" ? (
+        <AgrupacionesSolicitudes empresa={empresa} por={vista} />
+      ) : atencion?.clave === "sin-asignar" &&
+        perfil?.permisos.includes("solicitud.asignar") ? (
+        <PendientesAsignacion empresa={empresa} />
+      ) : (
+        <ListadoSolicitudes empresa={empresa} atencion={atencion} />
+      )}
+    </>
+  );
+}
+
+function ActualizarSolicitudes({
+  consulta,
+}: {
+  consulta: { cargando: boolean; recargar: () => void };
+}) {
+  return (
+    <button
+      type="button"
+      className="boton secundario"
+      disabled={consulta.cargando}
+      onClick={consulta.recargar}
+    >
+      <RefreshCw size={16} aria-hidden="true" />
+      Actualizar
+    </button>
+  );
+}
+
+function AgrupacionesSolicitudes({
+  empresa,
+  por,
+}: {
+  empresa: string;
+  por: Agrupacion;
+}) {
+  const { perfil } = useAuth();
+  const [params, setParams] = useSearchParams();
   const seleccion = params.get("grupo");
   const nombre = params.get("nombre_grupo");
   const grupos = usePaginaRemota<GrupoSolicitud>(
@@ -62,6 +244,7 @@ export function Solicitudes() {
     nombreGrupo: string,
   ) {
     const siguiente = new URLSearchParams(params);
+    siguiente.set("por", por);
     if (puedeElegirEmpresa(perfil)) siguiente.set("empresa_id", empresaId);
     else siguiente.delete("empresa_id");
     siguiente.set("grupo", id ?? "sin-sucursal");
@@ -70,54 +253,11 @@ export function Solicitudes() {
     siguiente.delete("pagina_grupos");
     setParams(siguiente);
   }
-  function agrupar(valor: string) {
-    const siguiente = new URLSearchParams(params);
-    siguiente.set("por", valor);
-    [
-      "grupo",
-      "nombre_grupo",
-      "pagina",
-      "pagina_grupos",
-      "estado",
-      "prioridad",
-    ].forEach((k) => siguiente.delete(k));
-    setParams(siguiente);
-  }
   return (
     <>
-      <Cabecera
-        titulo="Solicitudes"
-        texto="Revisa los traslados por sucursal o por la persona que los creó."
-        recargar={grupos.recargar}
-        cargando={grupos.cargando}
-        accion={
-          perfil?.permisos.includes("solicitud.crear") ? (
-            <Link className="boton primario" to="/solicitudes/nueva">
-              Crear solicitud
-            </Link>
-          ) : undefined
-        }
-      />
-      <div className="grupo-modo" role="group" aria-label="Agrupar solicitudes">
-        <button
-          className={`boton ${por === "sucursal" ? "primario" : "secundario"}`}
-          aria-pressed={por === "sucursal"}
-          onClick={() => agrupar("sucursal")}
-        >
-          <Building2 size={17} aria-hidden="true" />
-          Por sucursal
-        </button>
-        <button
-          className={`boton ${por === "solicitante" ? "primario" : "secundario"}`}
-          aria-pressed={por === "solicitante"}
-          onClick={() => agrupar("solicitante")}
-        >
-          <UserRound size={17} aria-hidden="true" />
-          Por solicitante
-        </button>
-      </div>
       <Filtros empresa error={grupos.error} conservar={["por"]} />
       <Panel
+        extra={<ActualizarSolicitudes consulta={grupos} />}
         titulo={
           por === "sucursal"
             ? "Sucursales con solicitudes"
@@ -188,12 +328,14 @@ export function Solicitudes() {
         </TablaRemota>
       </Panel>
       {seleccion && empresa ? (
-        <SolicitudesGrupo
+        <ListadoSolicitudes
           key={`${por}:${empresa}:${seleccion}`}
           empresa={empresa}
-          por={por}
-          grupo={seleccion}
-          titulo={nombre ?? "Grupo seleccionado"}
+          agrupacion={{
+            por,
+            grupo: seleccion,
+            titulo: nombre ?? "Grupo seleccionado",
+          }}
         />
       ) : (
         <div className="nota-informativa">
@@ -207,59 +349,66 @@ export function Solicitudes() {
     </>
   );
 }
-function SolicitudesGrupo({
+function ListadoSolicitudes({
   empresa,
-  por,
-  grupo,
-  titulo,
+  agrupacion,
+  atencion,
 }: {
   empresa: string;
-  por: string;
-  grupo: string;
-  titulo: string;
+  agrupacion?: { por: Agrupacion; grupo: string; titulo: string };
+  atencion?: FiltroAtencion;
 }) {
   const [params, setParams] = useSearchParams();
   const filtros: Record<string, string> = {
     empresa_id: empresa,
-    estado: params.get("estado") ?? "",
-    prioridad: params.get("prioridad") ?? "",
+    estado: atencion ? (atencion.estado ?? "") : (params.get("estado") ?? ""),
+    prioridad: atencion
+      ? (atencion.prioridad ?? "")
+      : (params.get("prioridad") ?? ""),
   };
-  if (por === "solicitante") filtros.solicitada_por_id = grupo;
-  else if (grupo === "sin-sucursal") filtros.sin_sucursal = "true";
-  else filtros.sucursal_id = grupo;
+  if (agrupacion) {
+    const { por, grupo } = agrupacion;
+    if (por === "solicitante") filtros.solicitada_por_id = grupo;
+    else if (grupo === "sin-sucursal") filtros.sin_sucursal = "true";
+    else filtros.sucursal_id = grupo;
+  }
   const solicitudes = usePaginaRemota(
     "/api/v1/solicitudes/",
     solicitudSchema,
     filtros,
   );
   return (
-    <section className="seccion-grupo">
-      <Cabecera
-        titulo={titulo}
-        nivel={2}
-        texto="El solicitante identifica a la persona que creó cada solicitud."
-        recargar={solicitudes.recargar}
-        cargando={solicitudes.cargando}
-        accion={
-          <button
-            className="boton texto"
-            onClick={() => {
-              const nuevo = new URLSearchParams(params);
-              [
-                "grupo",
-                "nombre_grupo",
-                "pagina",
-                "estado",
-                "prioridad",
-              ].forEach((k) => nuevo.delete(k));
-              setParams(nuevo);
-            }}
-          >
-            Cerrar grupo
-          </button>
-        }
-      />
+    <div className={agrupacion ? "seccion-grupo" : undefined}>
+      {agrupacion && (
+        <Cabecera
+          titulo={agrupacion.titulo}
+          nivel={2}
+          texto="El solicitante identifica a la persona que creó cada solicitud."
+          recargar={solicitudes.recargar}
+          cargando={solicitudes.cargando}
+          accion={
+            <button
+              className="boton texto"
+              onClick={() => {
+                const nuevo = new URLSearchParams(params);
+                nuevo.set("por", agrupacion.por);
+                [
+                  "grupo",
+                  "nombre_grupo",
+                  "pagina",
+                  "estado",
+                  "prioridad",
+                ].forEach((k) => nuevo.delete(k));
+                setParams(nuevo);
+              }}
+            >
+              Cerrar grupo
+            </button>
+          }
+        />
+      )}
       <Filtros
+        empresa={!agrupacion}
         error={solicitudes.error}
         conservar={[
           "por",
@@ -267,71 +416,134 @@ function SolicitudesGrupo({
           "grupo",
           "nombre_grupo",
           "pagina_grupos",
+          "atencion",
         ]}
       >
-        <label htmlFor="estado">
-          Estado
-          <select
-            id="estado"
-            name="estado"
-            defaultValue={params.get("estado") ?? ""}
-          >
-            <option value="">Todos los estados</option>
-            {Object.entries(estadosSolicitud).map(([valor, texto]) => (
-              <option key={valor} value={valor}>
-                {texto}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label htmlFor="prioridad">
-          Prioridad
-          <select
-            id="prioridad"
-            name="prioridad"
-            defaultValue={params.get("prioridad") ?? ""}
-          >
-            <option value="">Todas</option>
-            <option value="NORMAL">Normal</option>
-            <option value="PRIORITY">Prioritaria</option>
-          </select>
-        </label>
+        {!atencion && (
+          <>
+            <label htmlFor="estado">
+              Estado
+              <select
+                id="estado"
+                name="estado"
+                defaultValue={params.get("estado") ?? ""}
+              >
+                <option value="">Todos los estados</option>
+                {Object.entries(estadosSolicitud).map(([valor, texto]) => (
+                  <option key={valor} value={valor}>
+                    {texto}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="prioridad">
+              Prioridad
+              <select
+                id="prioridad"
+                name="prioridad"
+                defaultValue={params.get("prioridad") ?? ""}
+              >
+                <option value="">Todas</option>
+                <option value="NORMAL">Normal</option>
+                <option value="PRIORITY">Prioritaria</option>
+              </select>
+            </label>
+          </>
+        )}
       </Filtros>
-      <Panel titulo="Solicitudes del grupo">
+      <Panel
+        titulo={
+          atencion?.nombre ??
+          (agrupacion ? "Solicitudes del grupo" : "Solicitudes recientes")
+        }
+        extra={!agrupacion && <ActualizarSolicitudes consulta={solicitudes} />}
+      >
         <TablaRemota
           consulta={solicitudes}
           tituloVacio="Sin solicitudes para estos filtros"
         >
           {(items) => (
             <div
-              className="tabla-scroll"
+              className="tabla-adaptable"
               role="region"
               aria-label="Tabla de solicitudes"
-              tabIndex={0}
             >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Solicitud</th>
-                    <th>Creada por</th>
-                    <th>Recorrido</th>
-                    <th>Tubos</th>
-                    <th>Frascos</th>
-                    <th>Estado</th>
-                    <th>Consulta</th>
+              <table role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th
+                      className="solicitudes-columna-numero"
+                      role="columnheader"
+                      scope="col"
+                    >
+                      Solicitud
+                    </th>
+                    <th
+                      className="solicitudes-columna-fecha"
+                      role="columnheader"
+                      scope="col"
+                      aria-sort="descending"
+                    >
+                      Creada (Honduras)
+                    </th>
+                    <th
+                      className="solicitudes-columna-autor"
+                      role="columnheader"
+                      scope="col"
+                    >
+                      Creada por
+                    </th>
+                    <th role="columnheader" scope="col">
+                      Recorrido
+                    </th>
+                    <th
+                      className="solicitudes-columna-carga"
+                      role="columnheader"
+                      scope="col"
+                    >
+                      Carga
+                    </th>
+                    <th
+                      className="solicitudes-columna-estado"
+                      role="columnheader"
+                      scope="col"
+                    >
+                      Estado
+                    </th>
+                    <th
+                      className="solicitudes-columna-detalle"
+                      role="columnheader"
+                      scope="col"
+                    >
+                      Consulta
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {items.map((s) => (
-                    <tr key={s.id}>
-                      <td>
+                    <tr key={s.id} role="row" className="fila-resumen">
+                      <td role="cell" className="celda-ancha">
                         <strong>{s.numero}</strong>
                         <small>{s.sucursal?.nombre ?? "Sin sucursal"}</small>
                       </td>
-                      <td>
+                      <td role="cell">
+                        <span className="tarjeta-etiqueta" aria-hidden="true">
+                          Creada (Honduras)
+                        </span>
+                        <time dateTime={s.creado_en}>
+                          {fechaHora(s.creado_en, zonaHonduras)}
+                        </time>
+                      </td>
+                      <td role="cell">
+                        <span className="tarjeta-etiqueta" aria-hidden="true">
+                          Creada por
+                        </span>
                         {s.solicitante.nombres} {s.solicitante.apellidos}
                       </td>
-                      <td className="celda-texto">
+                      <td role="cell" className="celda-ancha">
+                        <span className="tarjeta-etiqueta" aria-hidden="true">
+                          Origen
+                        </span>
                         <span>{s.origen.nombre}</span>
                         <small>
                           Destino:{" "}
@@ -340,9 +552,41 @@ function SolicitudesGrupo({
                             "Sin declarar"}
                         </small>
                       </td>
-                      <td>{cantidad(s.cantidad_tubos)}</td>
-                      <td>{cantidad(s.cantidad_frascos)}</td>
-                      <td>
+                      <td role="cell" className="celda-ancha">
+                        <dl className="solicitudes-carga">
+                          <div>
+                            <dt>Órdenes</dt>
+                            <dd
+                              className={
+                                s.cantidad_ordenes == null ? "muted" : undefined
+                              }
+                            >
+                              {numeroOrdenes(s.cantidad_ordenes)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Tubos</dt>
+                            <dd
+                              className={
+                                s.cantidad_tubos == null ? "muted" : undefined
+                              }
+                            >
+                              {cantidad(s.cantidad_tubos)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Frascos</dt>
+                            <dd
+                              className={
+                                s.cantidad_frascos == null ? "muted" : undefined
+                              }
+                            >
+                              {cantidad(s.cantidad_frascos)}
+                            </dd>
+                          </div>
+                        </dl>
+                      </td>
+                      <td role="cell">
                         <Etiqueta
                           tono={
                             s.estado === "DELIVERED"
@@ -355,7 +599,7 @@ function SolicitudesGrupo({
                           {estadosSolicitud[s.estado] ?? s.estado}
                         </Etiqueta>
                       </td>
-                      <td>
+                      <td role="cell" className="solicitudes-detalle">
                         <Link
                           className="boton secundario"
                           to={`/solicitudes/${s.id}`}
@@ -372,7 +616,7 @@ function SolicitudesGrupo({
           )}
         </TablaRemota>
       </Panel>
-    </section>
+    </div>
   );
 }
 export function DetalleSolicitud() {
@@ -386,17 +630,16 @@ export function DetalleSolicitud() {
       : "";
   const { id = "" } = useParams();
   const { perfil } = useAuth();
+  const rutaRegreso = perfil ? rutaSolicitudes(perfil) : "/";
   const ruta = `/api/v1/solicitudes/${encodeURIComponent(id)}/`;
   const { datos, error, cargando, recargar } = useConsulta(
     async (signal) =>
       parsear(detalleSolicitudSchema, await api.solicitar(ruta, { signal })),
     ruta,
   );
-  // El detalle no publica una zona operativa; UTC evita atribuirle la zona del navegador o de otra empresa.
-  const zona = "UTC";
   return (
     <>
-      <Link className="enlace-volver" to={`/solicitudes${volver}`}>
+      <Link className="enlace-volver" to={`${rutaRegreso}${volver}`}>
         <ArrowLeft size={17} aria-hidden="true" />
         Volver a solicitudes
       </Link>
@@ -405,6 +648,23 @@ export function DetalleSolicitud() {
         texto="Trazabilidad del traslado y sus evidencias."
         recargar={recargar}
         cargando={cargando}
+        accion={
+          datos &&
+          !error &&
+          perfil?.permisos.includes("solicitud.crear") && (
+            <Link
+              className="boton secundario"
+              to={`/solicitudes/nueva?desde=${encodeURIComponent(datos.id)}`}
+              state={
+                ubicacion.state?.volver
+                  ? { volver: ubicacion.state.volver }
+                  : undefined
+              }
+            >
+              Crear otra con este recorrido
+            </Link>
+          )
+        }
       />
       {cargando ? (
         <Cargando />
@@ -441,6 +701,16 @@ export function DetalleSolicitud() {
                   <dd>{datos.sucursal?.nombre ?? "Sin sucursal"}</dd>
                 </div>
                 <div>
+                  <dt>Modalidad</dt>
+                  <dd>
+                    {modalidadesSolicitud[datos.modalidad] ?? datos.modalidad}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Número de órdenes</dt>
+                  <dd>{numeroOrdenes(datos.cantidad_ordenes)}</dd>
+                </div>
+                <div>
                   <dt>Cantidad de tubos</dt>
                   <dd>{cantidad(datos.cantidad_tubos)}</dd>
                 </div>
@@ -469,8 +739,12 @@ export function DetalleSolicitud() {
                   </dd>
                 </div>
                 <div>
-                  <dt>Fecha de creación (UTC)</dt>
-                  <dd>{fechaHora(datos.creado_en, zona)}</dd>
+                  <dt>Fecha de creación (Honduras)</dt>
+                  <dd>
+                    <time dateTime={datos.creado_en}>
+                      {fechaHora(datos.creado_en, zonaHonduras)}
+                    </time>
+                  </dd>
                 </div>
                 <div>
                   <dt>Notas</dt>
@@ -520,30 +794,7 @@ export function DetalleSolicitud() {
             {perfil?.permisos.includes("evidencia.ver") && (
               <EvidenciasSolicitud solicitudId={id} />
             )}
-            <Panel
-              titulo="Historial de la solicitud"
-              className="separacion-panel"
-            >
-              <ol className="historial">
-                {datos.eventos.map((evento) => (
-                  <li key={evento.id}>
-                    <strong>
-                      {evento.tipo === "DESVIACION_RUTA"
-                        ? "Desvío de ruta reportado"
-                        : evento.tipo
-                            .replaceAll("_", " ")
-                            .toLocaleLowerCase("es")}
-                    </strong>
-                    <time dateTime={evento.creado_en}>
-                      {fechaHora(evento.creado_en, zona)}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-              {datos.eventos.length === 0 && (
-                <p className="panel-nota">Sin eventos registrados.</p>
-              )}
-            </Panel>
+            <HistorialSolicitud eventos={datos.eventos} zona={zonaHonduras} />
           </>
         )
       )}

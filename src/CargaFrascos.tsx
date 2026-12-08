@@ -15,8 +15,6 @@ export function CargaFrascos({
     <>
       {(
         [
-          ["Frascos comprometidos", "frascos_comprometidos"],
-          ["Límite de frascos", "limite_frascos"],
           ["Frascos en transporte", "frascos_en_transporte"],
           ["Frascos reservados", "frascos_reservados"],
           ["Frascos disponibles", "frascos_disponibles"],

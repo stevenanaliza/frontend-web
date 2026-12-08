@@ -15,11 +15,52 @@
   font-size: 12px;
   min-height: 40px;
 }
+.acciones-diagnostico {
+  margin-top: 12px;
+}
 .grupo-modo {
   margin: 0 0 20px;
 }
 .grupo-modo .boton {
   min-width: 150px;
+}
+.filtros-atencion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.filtros-atencion .boton {
+  min-height: 44px;
+  max-width: 100%;
+}
+.filtros-atencion .boton[aria-pressed="true"] {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+.filtros-pendientes {
+  display: flex;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.filtros-pendientes .confirmacion {
+  align-items: center;
+  margin: 0;
+  min-height: 44px;
+}
+.filtros-pendientes .confirmacion input {
+  margin: 0;
+}
+.filtros-pendientes summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 0;
+}
+.filtros-pendientes details[open] {
+  flex-basis: 100%;
 }
 .seccion-grupo {
   margin-top: 32px;
@@ -37,7 +78,7 @@
   outline: none;
 }
 .fila-seleccionada {
-  background: #eef2f8;
+  background: var(--selection-bg);
 }
 .celda-texto {
   white-space: normal;
@@ -111,30 +152,21 @@
   color: var(--muted);
   flex-shrink: 0;
 }
-.selector-empresa {
-  padding: 24px;
+.historial-evento {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.selector-empresa p {
-  font-size: 14px;
+.historial-correccion p {
+  margin: 5px 0 0;
+}
+.motivo-historial {
+  margin: 8px 0 0;
+}
+.motivo-historial dt {
   color: var(--muted);
-  margin-top: 10px;
 }
-.selector-empresa form {
-  display: flex;
-  gap: 14px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-.selector-empresa .campo-form {
-  flex: 1;
-  max-width: 400px;
-  min-width: 200px;
-}
-.lista-empresas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 20px 0;
+.motivo-historial dd {
+  margin: 2px 0 0;
 }
 .consulta-evidencia {
   display: flex;
@@ -146,6 +178,37 @@
   flex: 1;
   max-width: 440px;
   min-width: 200px;
+}
+.filtro-motorista-evidencias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.filtro-motorista-evidencias > .selector-remoto {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.ubicaciones-categorias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 22px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+.ubicaciones-categorias .boton {
+  min-height: 44px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  white-space: normal;
+}
+.ubicaciones-categorias .boton[aria-pressed="true"] {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 .ayuda-form {
   font-size: 13px;
@@ -172,10 +235,45 @@
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
+.bloque-form {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.bloque-form h3 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.bloque-form > .ayuda-form {
+  margin: -4px 0 18px;
+}
+.bloque-form:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
 .campo-form {
   display: block;
   font-size: 13px;
   line-height: 1.6;
+}
+.dato-fijo-form {
+  margin: 0;
+}
+.dato-fijo-form dt {
+  font-weight: 600;
+  color: var(--ink);
+}
+.dato-fijo-form dd {
+  margin: 7px 0 0;
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface-subtle);
 }
 .campo-form input,
 .campo-form select,
@@ -190,7 +288,7 @@
   line-height: 1.5;
   width: 100%;
   min-height: 90px;
-  border: 1px solid #b9c2cf;
+  border: 1px solid var(--control-border);
   border-radius: 7px;
   padding: 11px 12px;
   color: var(--ink);
@@ -209,17 +307,35 @@
 .formulario-edicion .aviso {
   margin-top: 20px;
 }
-.fila-gestion-ubicacion > td {
+.fila-gestion-ubicacion > td,
+.fila-edicion > td {
   padding: 18px;
   white-space: normal;
-  background: #f7f8fa;
+  background: var(--background);
 }
-.fila-gestion-ubicacion:hover {
+.fila-gestion-ubicacion:hover,
+.fila-edicion:hover {
   background: transparent;
 }
-.fila-gestion-ubicacion .formulario-edicion {
+.fila-gestion-ubicacion .formulario-edicion,
+.fila-edicion .formulario-edicion {
   margin: 0;
   box-shadow: none;
+}
+.motoristas-listado th:first-child {
+  width: 17%;
+}
+.motoristas-listado th:last-child {
+  width: 15%;
+}
+.motoristas-columna-estado {
+  width: 9%;
+}
+.motoristas-listado .fila-resumen .boton {
+  padding-inline: 6px;
+}
+.motoristas-listado .fila-edicion > td {
+  scroll-margin-top: 12px;
 }
 .gestion-ubicacion-paneles {
   display: grid;
@@ -237,20 +353,24 @@
 .campo-ancho {
   grid-column: 1 / -1;
 }
+.separacion-form {
+  margin-top: 20px;
+}
 .exito {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 17px;
-  border: 1px solid #bed9c7;
+  border: 1px solid var(--success-border);
   border-radius: 8px;
   color: var(--success);
-  background: #edf7f0;
+  background: var(--success-bg);
   font-size: 13px;
   margin-bottom: 20px;
 }
 .visor-evidencia {
   margin: 20px;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
@@ -261,7 +381,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 15px 18px;
-  background: #f7f8fa;
+  background: var(--background);
   border-bottom: 1px solid var(--border);
 }
 .visor-titulo h3 {
@@ -430,7 +550,12 @@ th small {
   .formulario-edicion form {
     padding: 18px;
   }
-  .fila-gestion-ubicacion > td {
+  .bloque-form {
+    margin-top: 20px;
+    padding: 16px;
+  }
+  .fila-gestion-ubicacion > td,
+  .fila-edicion > td {
     padding: 10px;
   }
   .consulta-evidencia {
@@ -462,14 +587,15 @@ th small {
     min-width: 0;
     flex: 1;
   }
+  .vistas-solicitudes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .acciones {
     width: 100%;
   }
   .celda-texto {
     min-width: 170px;
-  }
-  .selector-empresa {
-    padding: 18px;
   }
   .seccion-grupo {
     margin-top: 24px;

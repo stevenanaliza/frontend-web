@@ -18,7 +18,61 @@ El código del backend sigue siendo la fuente técnica definitiva. Este archivo
 es la referencia de integración para el frontend y solo presenta como
 **disponibles** las funciones que ya están implementadas.
 
-Última actualización: **2026-11-04**.
+Última actualización: **2026-12-07**.
+El cambio de contraseña de la cuenta autenticada está documentado en la sección 12.
+
+### Número de órdenes por solicitud
+
+En los formularios de creación y de corrección de carga, presentar los campos
+en este orden:
+
+1. **Número de órdenes** (`cantidad_ordenes`).
+2. **Cantidad de tubos** (`cantidad_tubos`).
+3. **Cantidad de frascos** (`cantidad_frascos`).
+
+En `POST /api/v1/solicitudes/`, agregar estos campos al cuerpo habitual junto
+con la empresa, modalidad, origen, destino y tipo de servicio:
+
+```json
+{
+  "cantidad_ordenes": 4,
+  "cantidad_tubos": 8,
+  "cantidad_frascos": 3
+}
+```
+
+`cantidad_ordenes` es un entero de 1 a 2147483647. Los clientes que aún no lo
+envían pueden omitirlo. El POST, el listado y el detalle de solicitudes, las
+entregas recientes y las paradas de `GET /api/v1/rutas/mi-ruta/` lo devuelven
+como entero o `null` si no fue declarado. Mostrar «Sin registrar» en ese caso.
+El código del servicio sigue en `numero` o `numero_solicitud`, según la respuesta.
+Se conserva el requisito de declarar al menos un tubo o un frasco. El número de
+órdenes es informativo y queda fuera del cálculo de cupos y asignación.
+
+`PATCH /api/v1/solicitudes/{solicitud_id}/carga/` acepta una corrección solo
+del número de órdenes, o junto con los tubos o frascos:
+
+```json
+{
+  "cantidad_ordenes": 5,
+  "motivo": "Conteo confirmado en la sucursal"
+}
+```
+
+La corrección de órdenes está disponible antes de recoger el envío con los
+permisos y el alcance de edición de carga existentes. El servidor registra el
+valor anterior y el nuevo en el evento de auditoría. Los valores inválidos
+devuelven HTTP 400 con el campo `cantidad_ordenes`.
+
+Alta integral de motorista y moto: `POST /repartidores/` acepta `usuario` y
+`vehiculo` anidados en una sola transacción. El formulario registra la moto
+propia, sin selector de catálogo. `PATCH /repartidores/{id}/` permite corregir
+su moto o registrar el reemplazo conservando historial. Ver «Alta integral» al
+final. Se retiran POST/PATCH independientes de vehiculos (405) y la entrada
+`vehiculo_id` en motoristas (400). Los GET e IDs de respuesta se conservan.
+Última ampliación de ubicaciones: **2026-11-05**. Disponible
+`PATCH /api/v1/ubicaciones/{ubicacion_id}/` para datos de la ubicación;
+ver la sección 18. Conserva por separado la autorización de uso por empresa.
 
 Actualización **0.57.0**: el reporte de motoristas pasa a ser exclusivamente
 mensual o quincenal, con una fila por motorista y temperatura promedio.
@@ -408,18 +462,23 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `POST` | `/api/v1/autenticacion/renovar/` | Proveedor `LOCAL` | Refresh token en JSON | `200` |
 | `POST` | `/api/v1/autenticacion/cerrar-sesion/` | Proveedor `LOCAL` | Access token | `204` |
 | `POST` | `/api/v1/autenticacion/cerrar-todas-las-sesiones/` | Proveedor `LOCAL` | Access token | `204` |
+| `POST` | `/api/v1/autenticacion/cambiar-contrasena/` | Proveedor `LOCAL` | Access token de la cuenta y contraseña actual | `204` |
+| `POST` | `/api/v1/autenticacion/cambiar-contrasena-inicial/` | Proveedor `LOCAL` en Corporate y Network | Correo y contraseña temporal en JSON | `204` |
+| `POST` | `/api/v1/autenticacion/recuperar-contrasena/` | Proveedor `LOCAL`, correo habilitado | Pública | `202` |
+| `POST` | `/api/v1/autenticacion/confirmar-recuperacion/` | Proveedor `LOCAL`, correo habilitado | Enlace firmado | `204` |
 | `GET` | `/api/v1/usuarios/mi-perfil/` | Ambos | Access token de VitaGo o JWT corporativo | `200` |
 | `GET` | `/api/v1/usuarios/` | Ambos | Bearer + `usuario.ver` | `200` |
 | `POST` | `/api/v1/usuarios/` | Ambos | Bearer + `usuario.administrar` y `rol.asignar` | `201` |
 | `GET` | `/api/v1/usuarios/roles-asignables/` | Ambos | Bearer + administración de usuarios en alcance | `200` |
 | `GET` | `/api/v1/usuarios/{usuario_id}/` | Ambos | Bearer + `usuario.ver` en alcance | `200` |
 | `PATCH` | `/api/v1/usuarios/{usuario_id}/` | Ambos | Bearer + `usuario.administrar` en alcance | `200` |
-| `POST` | `/api/v1/usuarios/{usuario_id}/restablecer-contrasena/` | Proveedor `LOCAL` | Bearer + `usuario.administrar` en alcance | `204` |
+| `POST` | `/api/v1/usuarios/{usuario_id}/restablecer-contrasena/` | Proveedor `LOCAL` | Bearer + `usuario.administrar` en alcance | `204` o `200` con resultado de correo |
 | `GET` | `/api/v1/usuarios/{usuario_id}/roles/` | Ambos | Bearer + `usuario.ver` en alcance | `200` |
 | `POST` | `/api/v1/usuarios/{usuario_id}/roles/` | Ambos | Bearer + `usuario.administrar` y `rol.asignar` en alcance | `201` |
 | `DELETE` | `/api/v1/usuarios/{usuario_id}/roles/{asignacion_id}/` | Ambos | Bearer + `usuario.administrar` y `rol.asignar` en alcance | `204` |
 | `GET` | `/api/v1/organizaciones/empresas/` | Ambos | Bearer + `empresa.ver` | `200` |
 | `GET` | `/api/v1/organizaciones/empresas/{empresa_id}/` | Ambos | Bearer + `empresa.ver` en alcance | `200` |
+| `GET` | `/api/v1/organizaciones/empresas/{empresa_id}/resumen-operativo/` | Ambos | Bearer + `empresa.ver` y `solicitud.ver` en alcance | `200` |
 | `GET` | `/api/v1/organizaciones/empresas/{empresa_id}/limites-motoristas/` | Ambos | Bearer + `empresa.ver` en alcance | `200` |
 | `PATCH` | `/api/v1/organizaciones/empresas/{empresa_id}/limites-motoristas/` | Corporate | `empresa.administrar` con alcance completo de empresa/global | `200` |
 | `GET` | `/api/v1/organizaciones/configuracion/limites-motoristas/` | Network | Bearer | `200` |
@@ -431,6 +490,7 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `POST` | `/api/v1/ubicaciones/` | Ambos | Bearer + `ubicacion.crear` en alcance | `201` |
 | `GET` | `/api/v1/ubicaciones/tipos/` | Ambos | Bearer + `ubicacion.ver` | `200` |
 | `GET` | `/api/v1/ubicaciones/{ubicacion_id}/` | Ambos | Bearer + `ubicacion.ver` en alcance | `200` |
+| `PATCH` | `/api/v1/ubicaciones/{ubicacion_id}/` | Ambos | Bearer + `ubicacion.aprobar`, empresa completa; Corporate solo su empresa | `200` relación completa, igual que un elemento del listado |
 | `PATCH` | `/api/v1/ubicaciones/{ubicacion_id}/autorizacion-empresa/{empresa_id}/` | Ambos | Bearer + `ubicacion.aprobar` en alcance | `200` |
 | `GET` | `/api/v1/solicitudes/tipos-servicio/` | Ambos | Bearer + permiso relacionado con solicitudes | `200` |
 | `GET` | `/api/v1/solicitudes/opciones-creacion/` | Corporate | Bearer + `solicitud.crear` en alcance | `200` |
@@ -439,25 +499,29 @@ nombre predeterminado del claim es `sub`, aunque es configurable por despliegue.
 | `GET` | `/api/v1/solicitudes/agrupaciones/` | Ambos | Bearer + `solicitud.ver` en alcance administrativo | `200` |
 | `POST` | `/api/v1/solicitudes/` | Corporate | Bearer + `solicitud.crear`; especiales requieren además `solicitud.crear_envio_especial` con alcance de empresa | `201` |
 | `GET` | `/api/v1/solicitudes/{solicitud_id}/` | Ambos | Bearer + visibilidad de la solicitud | `200` |
+| `PATCH` | `/api/v1/solicitudes/{solicitud_id}/carga/` | Ambos | Administración con `solicitud.asignar` en alcance, o gerente de sucursal de Corporate para su propia solicitud | `200` |
+| `GET` | `/api/v1/solicitudes/pendientes-asignacion/` | Ambos | Bearer + `solicitud.ver` y `solicitud.asignar` en alcance | `200` |
 | `POST` | `/api/v1/solicitudes/{solicitud_id}/asignaciones/` | Ambos | Bearer + `solicitud.asignar` o `solicitud.reasignar` | `201` |
 | `POST` | `/api/v1/solicitudes/{solicitud_id}/transiciones/` | Ambos | Motorista asignado + `solicitud.actualizar_estado`, o `solicitud.cancelar` para cancelar | `200` |
 | `GET` | `/api/v1/solicitudes/{solicitud_id}/evidencias/` | Ambos | Bearer + visibilidad de solicitud + `evidencia.ver` | `200` |
 | `POST` | `/api/v1/solicitudes/{solicitud_id}/evidencias/` | Ambos | Motorista asignado + `evidencia.crear` | `201` |
 | `GET` | `/api/v1/solicitudes/{solicitud_id}/evidencias/{evidencia_id}/archivo/` | Ambos | Bearer + visibilidad de solicitud + `evidencia.ver` | `200`; `410` si venció la imagen |
 | `GET` | `/api/v1/vehiculos/` | Ambos | Bearer + `vehiculo.ver` | `200` |
-| `POST` | `/api/v1/vehiculos/` | Ambos | Bearer + `vehiculo.administrar` | `201` |
 | `GET` | `/api/v1/vehiculos/{vehiculo_id}/` | Ambos | Bearer + `vehiculo.ver` en alcance | `200` |
 | `GET` | `/api/v1/repartidores/` | Ambos | Bearer + `repartidor.ver` | `200` |
 | `POST` | `/api/v1/repartidores/` | Ambos | Bearer + `repartidor.administrar` | `201` |
+| `GET` | `/api/v1/repartidores/cuentas-elegibles/` | Ambos | Bearer + `repartidor.administrar` en la empresa Corporate o global en Network | `200` paginado |
 | `GET` | `/api/v1/repartidores/disponibles/` | Ambos | Bearer + `repartidor.ver` | `200` |
 | `GET` | `/api/v1/repartidores/departamentos/` | Ambos | Bearer + `repartidor.administrar` en empresa Corporate o global Network | `200` |
 | `PATCH` | `/api/v1/repartidores/{repartidor_id}/cobertura/` | Ambos | Bearer + `repartidor.administrar` en empresa Corporate o global Network | `200` |
 | `GET` | `/api/v1/repartidores/mi-perfil/` | Ambos | Motorista autenticado con perfil activo | `200` |
 | `GET` | `/api/v1/repartidores/{repartidor_id}/` | Ambos | Bearer + `repartidor.ver` en alcance | `200` |
+| `PATCH` | `/api/v1/repartidores/{repartidor_id}/` | Ambos | Bearer + `repartidor.administrar`; datos de cuenta requieren además `usuario.administrar` | `200` perfil completo con vehículo anidado |
 | `PATCH` | `/api/v1/repartidores/{repartidor_id}/operacion/` | Ambos | Motorista propio o `repartidor.administrar` | `200` |
 | `GET` | `/api/v1/notificaciones/` | Ambos | Bearer; solo las propias | `200` |
 | `GET` | `/api/v1/notificaciones/conteo-no-leidas/` | Ambos | Bearer; solo las propias | `200` |
 | `GET` | `/api/v1/reportes/motoristas/descargar/` | Ambos | Administración con permisos y alcance de reporte | `200` binario Excel/PDF |
+| `GET` | `/api/v1/reportes/motoristas/entregas/` | Ambos | Bearer + `empresa.ver`, `solicitud.ver` y `reporte.ver` en alcance | `200` JSON |
 | `GET` | `/api/v1/reportes/servicios/descargar/` | Ambos | Administración con permisos y alcance de reporte | `200` binario Excel/PDF diario |
 | `POST` | `/api/v1/notificaciones/{notificacion_id}/marcar-leida/` | Ambos | Bearer; solo la propia | `200` |
 | `POST` | `/api/v1/jornadas/iniciar/` | Ambos | Motorista propio + `jornada.iniciar` | `201` |
@@ -597,6 +661,9 @@ Errores relevantes:
 
 - `400`: campos inválidos o ausentes.
 - `401`: credenciales inválidas o usuario inactivo.
+- `403` con `codigo=cambio_contrasena_obligatorio`: la clave temporal es
+  correcta. Mostrar el formulario de cambio inicial. La API todavía no emite
+  tokens.
 - `404`: proveedor `JWT_CORPORATIVO`; Corporate con proveedor `LOCAL` sí permite login.
 - `429`: combinación de correo/IP con diez fallos en su ventana de 15 minutos.
 
@@ -789,6 +856,122 @@ Errores relevantes:
 
 Este endpoint es aditivo y no modifica la respuesta del inicio de sesión.
 
+### `POST /api/v1/autenticacion/cambiar-contrasena/`
+
+En **Mi perfil**, cualquier usuario activo con autenticación `LOCAL` puede
+cambiar su contraseña. El backend identifica la cuenta por el token Bearer.
+
+```http
+POST /api/v1/autenticacion/cambiar-contrasena/
+Authorization: Bearer <token_acceso>
+Content-Type: application/json
+```
+
+```json
+{
+  "contrasena_actual": "<contraseña actual>",
+  "contrasena_nueva": "<contraseña nueva>"
+}
+```
+
+Los dos campos son obligatorios y admiten hasta 128 caracteres. La contraseña
+nueva debe ser distinta y cumplir los validadores de Django configurados en
+VitaGo. Si la web pide confirmación, la compara en el formulario. El servidor
+acepta solo los dos campos del ejemplo.
+
+Al recibir `204 No Content`, la web debe borrar sus tokens y datos de sesión
+locales y volver al inicio de sesión. El cambio revoca todas las sesiones de
+esa cuenta, incluida la que hizo el cambio y las sesiones móviles.
+
+- `400`: error por campo. `contrasena_actual` indica que la clave actual es
+  incorrecta. `contrasena_nueva` indica un problema de validación con la nueva.
+- `401`: token ausente, inválido o sesión no vigente.
+- `404`: el proveedor no es `LOCAL`. Con `JWT_CORPORATIVO`, el usuario cambia
+  la contraseña en el proveedor de identidad.
+- `429`: se agotaron los 10 intentos fallidos de verificación de la contraseña
+  actual en una ventana de 15 minutos. El límite se aplica por cuenta y es
+  independiente del inicio de sesión. Usar `Retry-After` o `segundos_espera`.
+
+### `POST /api/v1/autenticacion/cambiar-contrasena-inicial/`
+
+En Corporate y Network, las cuentas de autenticación `LOCAL` creadas con
+`contrasena_temporal` deben elegir su propia clave. Se aplica al alta desde
+Usuarios, al alta integral de motorista y a los restablecimientos
+administrativos con contraseña temporal. Las cuentas existentes conservan su
+forma de ingreso hasta que se les asigne una nueva clave temporal.
+
+Si `POST /api/v1/autenticacion/iniciar-sesion/` devuelve `403` con este código,
+mostrar el formulario de cambio inicial antes de abrir la aplicación.
+
+```json
+{
+  "codigo": "cambio_contrasena_obligatorio",
+  "detail": "Debes establecer una nueva contraseña para ingresar."
+}
+```
+
+Enviar al endpoint de cambio inicial un JSON con estos campos.
+
+```json
+{
+  "correo": "usuario@ejemplo.test",
+  "contrasena": "<contraseña temporal>",
+  "contrasena_nueva": "<contraseña nueva>"
+}
+```
+
+El endpoint se usa sin Bearer. Mantener la contraseña temporal únicamente en
+memoria durante el formulario, o pedir que se ingrese de nuevo. Tras el
+`204 No Content`, borrar la contraseña temporal y volver a iniciar sesión
+con la nueva contraseña para obtener los tokens.
+
+- `400`: validación por campo. La nueva clave debe ser distinta de la
+  temporal y cumplir la política de contraseñas.
+- `401`: credenciales inválidas o la cuenta ya tiene una contraseña definitiva.
+- `404`: proveedor distinto de `LOCAL`.
+- `429`: comparte con el inicio de sesión el límite de 10 intentos fallidos
+  por correo e IP en 15 minutos. Usar `Retry-After` o `segundos_espera`.
+
+La recuperación por correo también permite establecer una contraseña definitiva
+y completar este requisito si está disponible.
+
+### `POST /api/v1/autenticacion/recuperar-contrasena/`
+
+Envía `{"correo": "usuario@ejemplo.test"}` sin Bearer. Un correo con formato
+válido recibe el mismo `202` aunque la cuenta esté ausente, desactivada o
+limitada por reenvío. La web muestra el mensaje de respuesta.
+
+```json
+{
+  "detail": "Si la cuenta permite recuperación, recibirás un correo con las instrucciones."
+}
+```
+
+El enlace llega por correo y se abre en la URL web configurada para este
+despliegue. La web lee `usuario_id` y `token` del fragmento
+`#usuario_id=...&token=...`, los mantiene en memoria y quita el fragmento
+de la barra antes de mostrar el formulario.
+
+### `POST /api/v1/autenticacion/confirmar-recuperacion/`
+
+La web envía el identificador y el token del enlace junto con la nueva
+contraseña, sin encabezado Bearer.
+
+```json
+{
+  "usuario_id": "bed1b535-6775-4e42-aec7-e3b4273f6424",
+  "token": "<token del enlace>",
+  "contrasena_nueva": "<contraseña nueva>"
+}
+```
+
+`204` indica que la contraseña cambió, el enlace quedó invalidado y todas las
+sesiones anteriores fueron revocadas. La web vuelve al inicio de sesión.
+`400` devuelve errores en `token` si el enlace es inválido, vencido o usado,
+o en `contrasena_nueva` si la contraseña no cumple la política. Ambos
+endpoints responden `404` con la recuperación deshabilitada o con
+`JWT_CORPORATIVO`, que conserva la recuperación en el sistema de identidad.
+
 ## 13. Uso del JWT corporativo
 
 VitaGo no expone un endpoint local para iniciar sesión corporativa. El frontend
@@ -890,6 +1073,139 @@ Respuesta `200 OK`:
 Devuelve el mismo objeto de empresa sin envoltorio de paginación. Si la empresa
 existe pero está fuera del alcance del usuario, responde `404`.
 
+### `GET /api/v1/organizaciones/empresas/{empresa_id}/resumen-operativo/`
+
+Disponible en Corporate y Network. Requiere Bearer y los permisos
+`empresa.ver` y `solicitud.ver` en la empresa indicada. Cuando un permiso
+está limitado a sucursales, solo se incluyen solicitudes de las sucursales
+permitidas por ambos permisos. Sin permiso responde `403`. Una empresa
+inexistente o fuera del alcance responde `404`.
+
+El parámetro opcional `fecha_operativa=AAAA-MM-DD` selecciona un día. Si se omite,
+se usa el día operativo actual. Una fecha inválida devuelve `400` en
+`fecha_operativa`.
+
+- `entregadas_hoy` conserva su nombre y cuenta las solicitudes `DELIVERED`
+  del día consultado por `entregada_en`, desde la medianoche hasta la medianoche
+  siguiente, exclusiva. El mismo criterio aplica a `entregas_por_motorista`.
+  Corporate usa la zona de la empresa y Network la zona operativa del servidor.
+- `entregas_por_motorista` atribuye cada entrega según la asignación al momento
+  de completarla. En registros sin historial usa el motorista registrado en la
+  solicitud. `entregas_sin_motorista` incluye las entregas cuyo responsable
+  no se puede determinar. Ambas cifras forman el total de entregas.
+- El filtro de empresa se aplica a la **solicitud**. Si un motorista de la
+  flota compartida atiende a dos clientes, cada cliente ve su parte.
+- `servicios_en_curso` cuenta las solicitudes activas con motorista.
+  `pendientes_asignacion` cuenta las pendientes sin motorista y las activas
+  que requieren reasignación y todavía están sin motorista.
+- Para una fecha distinta del día actual, ambos indicadores operativos
+  valen `null` y `servicios_activos` devuelve `[]`.
+- `destinos_completados` incluye las entregas del día consultado, de la más
+  reciente a la más antigua, con su número, hora y motorista responsable.
+  Un envío especial usa `destino_especial` y deja `destino` en `null`.
+  Una entrega sin responsable identificable usa `repartidor: null`.
+- `servicios_activos` devuelve un punto pendiente por solicitud en curso.
+  `parada.tipo` distingue `RECOLECCION`, `ENTREGA` y `ENVIO_ESPECIAL`. Para
+  un envío especial en traslado, `ubicacion` es `null` y se usa el texto de
+  `destino_especial`. `numero_solicitud` identifica el servicio y `orden`
+  empieza en 1 por motorista dentro de los puntos que el usuario puede ver.
+
+Ejemplo de respuesta `200` para el día actual.
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "fecha_operativa": "2026-11-25",
+  "zona_horaria_operativa": "America/Tegucigalpa",
+  "entregadas_hoy": 1,
+  "servicios_en_curso": 1,
+  "pendientes_asignacion": 1,
+  "entregas_sin_motorista": 0,
+  "entregas_por_motorista": [
+    {
+      "repartidor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "nombres": "Ana",
+        "apellidos": "Paz"
+      },
+      "entregadas_hoy": 1
+    }
+  ],
+  "servicios_activos": [
+    {
+      "repartidor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "nombres": "Ana",
+        "apellidos": "Paz"
+      },
+      "parada": {
+        "orden": 1,
+        "solicitud_id": "df47c8f3-93f8-4024-a162-997c262496e4",
+        "numero_solicitud": "SOL-20261125-DF47C8F3",
+        "cantidad_tubos": 2,
+        "cantidad_frascos": 0,
+        "prioridad": "NORMAL",
+        "modalidad": "ABIERTO",
+        "estado_solicitud": "GOING_TO_PICKUP",
+        "tipo": "RECOLECCION",
+        "ubicacion": {
+          "id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
+          "nombre": "Sucursal Centro",
+          "direccion": "Dirección registrada",
+          "latitud": "14.072300",
+          "longitud": "-87.192100"
+        },
+        "destino_especial": null,
+        "presentacion_ruta": "MAPA"
+      }
+    }
+  ],
+  "destinos_completados": [
+    {
+      "solicitud_id": "187cb22b-99f1-4794-8538-7d57861f18ed",
+      "numero_solicitud": "SOL-20261125-187CB22B",
+      "entregada_en": "2026-11-25T09:40:00-06:00",
+      "repartidor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "nombres": "Ana",
+        "apellidos": "Paz"
+      },
+      "destino": {
+        "id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
+        "nombre": "Sucursal Centro",
+        "direccion": "Dirección registrada",
+        "latitud": "14.072300",
+        "longitud": "-87.192100"
+      },
+      "destino_especial": null
+    }
+  ]
+}
+```
+
+Ejemplo para una fecha anterior. Los indicadores operativos quedan en `null`
+aunque existan servicios activos en el día actual.
+
+```http
+GET /api/v1/organizaciones/empresas/3b0407a3-bc31-4d31-9619-7a3f01ac0b96/resumen-operativo/?fecha_operativa=2026-11-24
+Authorization: Bearer <token_acceso>
+```
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "fecha_operativa": "2026-11-24",
+  "zona_horaria_operativa": "America/Tegucigalpa",
+  "entregadas_hoy": 0,
+  "servicios_en_curso": null,
+  "pendientes_asignacion": null,
+  "entregas_sin_motorista": 0,
+  "entregas_por_motorista": [],
+  "servicios_activos": [],
+  "destinos_completados": []
+}
+```
+
 ### `GET /api/v1/organizaciones/empresas/{empresa_id}/sucursales/`
 
 Devuelve las sucursales permitidas dentro de la empresa indicada. Requiere
@@ -967,6 +1283,7 @@ Catálogo inicial:
 |---|---|
 | `HOSPITAL` | Hospital |
 | `CLINICA` | Clínica |
+| `CLINICA_REFERENCIA` | Clínica de referencia |
 | `LABORATORIO_CLINICO` | Laboratorio clínico |
 | `CONSULTORIO` | Consultorio |
 | `FARMACIA` | Farmacia |
@@ -981,7 +1298,11 @@ Catálogo inicial:
 
 El catálogo no utiliza paginación. Solo devuelve registros activos y se ordena
 por nombre. Una respuesta `403` indica que el usuario no posee
-`ubicacion.ver`.
+`ubicacion.ver`. Para habilitar una clínica como destino de la modalidad
+**Clínicas de referencia**, elegir el tipo `CLINICA_REFERENCIA` al registrar
+el lugar o reclasificarlo explícitamente con el permiso de edición.
+`CLINICA` sigue siendo el tipo general; los registros existentes conservan
+su tipo hasta que el administrador confirme su clasificación.
 
 ## 17. Administración de usuarios
 
@@ -1029,10 +1350,14 @@ Parámetros obligatorios según el alcance que se desea asignar:
 | `empresa_id` | Obligatorio para `EMPRESA` y `SUCURSAL`. |
 | `sucursal_id` | Obligatorio solamente para `SUCURSAL`. |
 
-Devuelve únicamente roles compatibles con Corporate o Network incluidos en la
-matriz de delegación del administrador. Un administrador corporativo puede
-crear administradores, gerentes de operaciones, solicitantes y repartidores
-corporativos, pero no superadministradores. Un gerente de operaciones puede
+Devuelve los roles del modo y alcance que el administrador puede conceder.
+`ADMINISTRADOR_CORPORATIVO` puede crear usuarios y asignar únicamente
+`GERENTE_OPERACIONES`, `SOLICITANTE_CORPORATIVO` y `REPARTIDOR_CORPORATIVO`,
+dentro de su alcance. Solo un superadministrador global puede conceder
+`SUPERADMINISTRADOR`, siempre con alcance `GLOBAL`. Las solicitudes directas
+a `POST /api/v1/usuarios/` o `POST /api/v1/usuarios/{usuario_id}/roles/`
+para conceder un rol fuera de la matriz responden `403`. La revocación
+también usa esta matriz. Un gerente de operaciones puede
 crear usuarios y asignar solamente `SOLICITANTE_CORPORATIVO` o
 `REPARTIDOR_CORPORATIVO` dentro de su empresa. No puede crear administradores
 ni otros gerentes, ni modificar, suspender o restablecer las credenciales de
@@ -1051,10 +1376,16 @@ Con el proveedor `LOCAL`:
   "telefono": "+50499999999",
   "contrasena_temporal": "valor-secreto",
   "rol_codigo": "SOLICITANTE_EXTERNO",
-  "tipo_alcance": "EMPRESA",
-  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96"
+  "tipo_alcance": "SUCURSAL",
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "sucursal_id": "d2c7775a-8223-4cf7-b23b-e11caf453120"
 }
 ```
+
+Para altas con `SOLICITANTE_CORPORATIVO` o `SOLICITANTE_EXTERNO`, enviar
+`tipo_alcance: "SUCURSAL"`, `empresa_id` y `sucursal_id` de una sucursal activa
+de esa empresa. El alta devuelve `400` en `tipo_alcance` si se indica otro
+alcance y en `sucursal_id` si falta la sucursal.
 
 Con `JWT_CORPORATIVO`, no se admite `contrasena_temporal` y se exige
 `identificador_autenticacion_externa`. La contraseña nunca se devuelve. El
@@ -1117,7 +1448,22 @@ La contraseña se valida con las políticas de Django, se almacena mediante el
 hasher configurado y nunca se devuelve. El cambio revoca todas las sesiones
 activas del usuario, por lo que deberá iniciar sesión de nuevo.
 
-Respuesta correcta: `204 No Content`.
+La respuesta habitual es `204 No Content`. Si el formulario agrega
+`"notificar_por_correo": true`, la API intenta enviar el aviso al usuario
+después de guardar el cambio y devuelve `200` con el estado del correo.
+El aviso informa del restablecimiento y omite la contraseña temporal.
+
+```json
+{
+  "email_sent": true,
+  "email_sent_at": "2026-11-26T15:30:00-06:00",
+  "last_error": null
+}
+```
+
+Si el correo falla, `email_sent` es `false`, `email_sent_at` es `null` y
+`last_error` contiene un mensaje breve. El `200` sigue indicando que la
+contraseña se cambió. `email_sent` indica que SMTP aceptó el correo.
 
 Errores relevantes:
 
@@ -1167,9 +1513,9 @@ Solicitud:
 ```json
 {
   "rol_codigo": "SOLICITANTE_EXTERNO",
-  "tipo_alcance": "EMPRESA",
+  "tipo_alcance": "SUCURSAL",
   "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
-  "sucursal_id": null
+  "sucursal_id": "d2c7775a-8223-4cf7-b23b-e11caf453120"
 }
 ```
 
@@ -1177,6 +1523,11 @@ Solicitud:
 `sucursal_id` es obligatorio únicamente para `SUCURSAL`. El rol debe obtenerse
 previamente desde `roles-asignables` para el mismo alcance. La respuesta
 `201 Created` contiene la asignación creada con el formato anterior.
+
+El catálogo y las nuevas asignaciones de `SOLICITANTE_CORPORATIVO` y
+`SOLICITANTE_EXTERNO` exigen `SUCURSAL`. En el catálogo, estos roles indican
+`permite_alcance_empresa: false`. Los alcances históricos se pueden consultar
+y revocar por las rutas de roles del usuario.
 
 El backend impide:
 
@@ -1216,31 +1567,66 @@ Errores relevantes para asignar o revocar:
 
 ### `GET /api/v1/ubicaciones/?empresa_id={empresa_id}`
 
-`empresa_id` es obligatorio. Devuelve las relaciones de ubicaciones visibles
-para la empresa indicada con paginación estándar:
+`empresa_id` es obligatorio. `tipo_codigo` es opcional y filtra por código del
+catálogo, incluidos `SUCURSAL`, `EMPRESA_TRANSPORTE` y `CLINICA_REFERENCIA`.
+El filtro se aplica antes de paginar, así que `conteo` es el total de
+coincidencias y los enlaces de página conservan el tipo. Sin el parámetro,
+el panel recibe todas las ubicaciones visibles para esa empresa. Un código
+sin coincidencias devuelve `conteo: 0` y `resultados: []` en la primera página.
+
+```http
+GET /api/v1/ubicaciones/?empresa_id=3b0407a3-bc31-4d31-9619-7a3f01ac0b96&tipo_codigo=CLINICA_REFERENCIA&pagina=1&tamano_pagina=20
+```
+
+Ejemplo de respuesta `200`.
 
 ```json
 {
-  "id": "9843ca95-dc25-4a36-a55c-764b04e900f7",
-  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
-  "permite_origen": true,
-  "permite_destino": true,
-  "estado": "APROBADO",
-  "ubicacion": {
-    "id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
-    "nombre": "Clínica Central",
-    "origen": "REGISTRADA_USUARIO",
-    "direccion": "Dirección registrada",
-    "latitud": "14.072300",
-    "longitud": "-87.192100",
-    "verificada": false,
-    "estado": "ACTIVO"
-  }
+  "conteo": 1,
+  "pagina_siguiente": null,
+  "pagina_anterior": null,
+  "resultados": [
+    {
+      "id": "9843ca95-dc25-4a36-a55c-764b04e900f7",
+      "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+      "permite_origen": false,
+      "permite_destino": true,
+      "estado": "APROBADO",
+      "ubicacion": {
+        "id": "3c18fa32-7bc2-4743-9744-f22453730413",
+        "nombre": "Clínica de referencia Norte",
+        "tipo_ubicacion": {
+          "id": "318b72d4-f38d-45db-9aba-632175ab48f1",
+          "codigo": "CLINICA_REFERENCIA",
+          "nombre": "Clínica de referencia"
+        },
+        "origen": "REGISTRADA_USUARIO",
+        "identificador_lugar_google": null,
+        "pais": {
+          "id": "551f8cff-af35-480f-a803-25129d6aab03",
+          "iso2": "HN",
+          "nombre": "Honduras"
+        },
+        "departamento": "Francisco Morazán",
+        "municipio": "Distrito Central",
+        "ciudad": "Tegucigalpa",
+        "colonia": "El Hato",
+        "direccion": "Dirección registrada",
+        "latitud": "14.072300",
+        "longitud": "-87.192100",
+        "telefono": null,
+        "nombre_contacto": null,
+        "horario_atencion": null,
+        "instrucciones": null,
+        "verificada": false,
+        "estado": "ACTIVO",
+        "creado_en": "2026-11-25T16:00:00Z",
+        "actualizado_en": "2026-11-25T16:00:00Z"
+      }
+    }
+  ]
 }
 ```
-
-El objeto `ubicacion` también incluye tipo, país, departamento, municipio,
-ciudad, colonia, contacto, horario, instrucciones y marcas de tiempo.
 
 ### `POST /api/v1/ubicaciones/`
 
@@ -1281,10 +1667,175 @@ Para `origen: "GOOGLE"` se exige `identificador_lugar_google`. Para
 automáticamente solamente si el creador también posee `ubicacion.aprobar`; de
 lo contrario queda `PENDIENTE`.
 
+### Alta unificada de ubicaciones desde el panel
+
+En el panel, mostrar **Crear ubicación** como única opción de alta. Para una
+sucursal nueva, el usuario elige **Sucursal** en ese mismo formulario. Retirar
+la opción **Vincular ubicación existente** del flujo del panel.
+
+El formulario carga los tipos activos desde `GET /api/v1/ubicaciones/tipos/`
+y envía su `id` como `tipo_ubicacion_id` al `POST /api/v1/ubicaciones/`.
+El catálogo devuelve `id`, `codigo` y `nombre`.
+
+Cuando el tipo elegido tiene `codigo=SUCURSAL`, el formulario agrega este
+bloque al cuerpo habitual de la ubicación:
+
+```json
+{
+  "sucursal": {
+    "codigo": "TGU-01",
+    "correo": "kennedy@empresa.test"
+  }
+}
+```
+
+Ambos campos son opcionales. Enviar `"sucursal": {}` si se dejan en blanco.
+La sede toma `nombre` y `telefono` de la ubicación. Django valida
+`ubicacion.crear`, `ubicacion.aprobar` y `sucursal.administrar` en la empresa
+correspondiente. El `201` incluye la relación habitual y un objeto `sucursal`
+con los mismos campos del detalle de sede, incluido `sucursal.id`. Un error
+revierte el alta completa. Por ejemplo, un código repetido devuelve `400` bajo
+`sucursal.codigo`. Un permiso insuficiente devuelve `403` o `404` según el
+alcance.
+
+En los demás tipos, enviar el formulario sin el bloque `sucursal`. El
+registro utiliza los permisos y el flujo de aprobación habituales. El
+`POST /api/v1/organizaciones/empresas/{empresa_id}/sucursales/` queda disponible
+para clientes que ya integraron el alta anterior.
+
+El catálogo acepta nuevos tipos de lugar. Cada modalidad de envío conserva
+sus reglas para determinar qué tipos de destino admite. Para operar entre
+sucursales en Corporate, registrar el departamento y habilitar la ubicación
+como origen, destino o ambos según su uso.
+
 ### `GET /api/v1/ubicaciones/{ubicacion_id}/`
 
 Devuelve el detalle si la ubicación pertenece a una empresa visible. Los
 recursos fuera del alcance responden `404`.
+
+### `PATCH /api/v1/ubicaciones/{ubicacion_id}/`
+
+Edita datos de una ubicación existente. El ID de la URL es **`ubicacion.id`**
+del listado, no el ID superior de la relación. Requiere sesión y el permiso
+administrativo existente `ubicacion.aprobar` con alcance de empresa completo
+o global. `ubicacion.ver`, `ubicacion.crear` y el alcance de sucursal no bastan.
+
+```http
+PATCH /api/v1/ubicaciones/2de2d88f-65b5-4e3e-951f-0f6faf8002e3/
+Authorization: Bearer <token_acceso>
+Content-Type: application/json
+```
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "nombre": "Clínica Central corregida",
+  "tipo_ubicacion_id": "14f574d2-2e84-41d2-a02e-5c233f6d7685",
+  "pais_id": "551f8cff-af35-480f-a803-25129d6aab03",
+  "departamento": "Francisco Morazán",
+  "municipio": "Distrito Central",
+  "ciudad": "Tegucigalpa",
+  "colonia": "Kennedy",
+  "direccion": "Avenida principal, recepción norte",
+  "latitud": "14.072300",
+  "longitud": "-87.192100",
+  "telefono": "9999-9999",
+  "nombre_contacto": "María",
+  "horario_atencion": {"lunes": "08:00-17:00"},
+  "instrucciones": "Ingresar por el portón norte"
+}
+```
+
+`empresa_id` es obligatorio como contexto de autorización; **no cambia la
+pertenencia** ni crea relaciones con empresas. Además debe enviarse al menos
+un campo editable. Todos los demás campos del ejemplo son opcionales en PATCH:
+se conservan los omitidos. Teléfono, contacto, horario, instrucciones y los
+cuatro nombres geográficos admiten `null` para limpiar el valor. Nombre,
+dirección, tipo, país y coordenadas no admiten `null`.
+
+Usa las mismas reglas de longitud, precisión y rango de creación: latitud entre
+-90 y 90, longitud entre -180 y 180, máximo seis decimales. Puede actualizar
+una coordenada sin reenviar la otra. Tipo y país deben existir y estar activos.
+Utilizar `departamento`, `municipio`, `ciudad`, `colonia`, no los nombres internos
+de columnas. El horario conserva el formato JSON ya admitido en creación.
+
+No acepta campos de autorización (`permite_origen`, `permite_destino`, `estado`),
+de trazabilidad (`origen`, `identificador_lugar_google`, `creada_por`), verificación,
+fechas, identificadores de solo lectura ni campos desconocidos. Los rechaza con
+400 asociado a su nombre; no los ignora. La autorización se actualiza en el
+endpoint siguiente. El GET de detalle mantiene su respuesta directa anterior.
+
+En **Corporate**, la empresa debe coincidir con la del perfil del usuario,
+incluso con permiso global; no permite editar otra empresa. En **Network** se
+aplica el alcance del rol. Una ubicación con autorizaciones o sucursales de
+varias empresas comparte sus datos: Corporate y los administradores de una
+empresa no pueden modificarla. Requiere `ubicacion.aprobar` **global en Network**.
+Se consideran también relaciones inactivas para evitar alterar datos ajenos.
+El guardado es transaccional y bloquea la ubicación durante la actualización.
+
+**200:** relación completa actualizada, idéntica al objeto de un elemento del
+listado. Conservar el objeto superior, no sustituirlo solo por `ubicacion`:
+
+```json
+{
+  "id": "9843ca95-dc25-4a36-a55c-764b04e900f7",
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "permite_origen": true,
+  "permite_destino": true,
+  "estado": "APROBADO",
+  "ubicacion": {
+    "id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
+    "nombre": "Clínica Central corregida",
+    "tipo_ubicacion": {
+      "id": "14f574d2-2e84-41d2-a02e-5c233f6d7685",
+      "codigo": "CLINICA",
+      "nombre": "Clínica"
+    },
+    "origen": "REGISTRADA_USUARIO",
+    "identificador_lugar_google": null,
+    "pais": {"id": "551f8cff-af35-480f-a803-25129d6aab03", "iso2": "HN", "nombre": "Honduras"},
+    "departamento": "Francisco Morazán",
+    "municipio": "Distrito Central",
+    "ciudad": "Tegucigalpa",
+    "colonia": "Kennedy",
+    "direccion": "Avenida principal, recepción norte",
+    "latitud": "14.072300",
+    "longitud": "-87.192100",
+    "telefono": "9999-9999",
+    "nombre_contacto": "María",
+    "horario_atencion": {"lunes": "08:00-17:00"},
+    "instrucciones": "Ingresar por el portón norte",
+    "verificada": false,
+    "estado": "ACTIVO",
+    "creado_en": "2026-11-01T09:00:00-06:00",
+    "actualizado_en": "2026-11-05T10:30:00-06:00"
+  }
+}
+```
+
+Se conservan el ID de la ubicación, las autorizaciones y los datos no enviados;
+`actualizado_en` lo asigna el servidor. **400** para validación con nombres de
+campo estables; **401** sin sesión; **403** sin permiso o al intentar editar
+datos compartidos sin alcance global Network; **404** para ubicación/empresa
+inexistente, empresa inactiva, falta de relación o empresa fuera del alcance.
+Un perfil Corporate sin empresa no dispone de contexto para esta edición.
+
+```json
+{"latitud": ["Asegúrese de que este valor es menor o igual a 90."]}
+```
+
+Frontend: enviar solo los campos modificados más `empresa_id`, usar los IDs
+de los catálogos y reemplazar la fila por el objeto devuelto. Mostrar los errores
+de campo sin convertirlos en fallos de conexión. No requiere migraciones,
+permisos nuevos ni cambios en el endpoint de autorizaciones.
+
+Verificado el 2026-11-05: **1,073 pruebas completas aprobadas en PostgreSQL
+temporal**, incluidas 19 nuevas de edición real por HTTP. Cubren persistencia
+completa/parcial, contrato idéntico al listado, campos omitidos/nulos, catálogos,
+coordenadas, datos de solo lectura, revocación de rol, Corporate/Network y
+ubicaciones compartidas. `check` y `makemigrations --check --dry-run` correctos,
+sin cambios de modelos. No se accedió a bases operativas ni se publicó, reinició
+o desplegó el backend; frontend web/Flutter y Git permanecen sin operar.
 
 ### `PATCH /api/v1/ubicaciones/{ubicacion_id}/autorizacion-empresa/{empresa_id}/`
 
@@ -1363,17 +1914,18 @@ utilizar al crear una solicitud corporativa. `empresa_id` es obligatorio.
 `sucursal_id` es opcional y limita el origen. Al elegir
 `ENTRE_SUCURSALES` sin origen, responde `200` con las sucursales de origen y
 `destinos: []`; el frontend consulta de nuevo tras elegir el origen.
-`origen_id` normalmente debe ser `origenes[].ubicacion.id`. Por compatibilidad
-también se acepta `origenes[].sucursal_id` en ese parámetro, o enviar solo
-`sucursal_id` para fijar el origen y obtener destinos del mismo país/departamento.
+`origen_id` corresponde a `origenes[].ubicacion.id`. En `ENTRE_SUCURSALES`
+también se acepta `origenes[].sucursal_id` en ese parámetro por compatibilidad,
+o se puede enviar solo `sucursal_id` para fijar el origen y obtener destinos
+del mismo país y departamento.
 
-Ejemplo:
+#### Ejemplo entre sucursales
 
 ```http
 GET /api/v1/solicitudes/opciones-creacion/?empresa_id=3b0407a3-bc31-4d31-9619-7a3f01ac0b96&modalidad=ENTRE_SUCURSALES&origen_id=2de2d88f-65b5-4e3e-951f-0f6faf8002e3
 ```
 
-Respuesta `200`:
+Respuesta `200` para un gerente con alcance de sucursal:
 
 ```json
 {
@@ -1386,12 +1938,6 @@ Respuesta `200`:
     {
       "codigo": "ENTRE_SUCURSALES",
       "nombre": "Entre sucursales",
-      "requiere_destino_registrado": true,
-      "presentacion_ruta": "MAPA"
-    },
-    {
-      "codigo": "EMPRESA_TRANSPORTE",
-      "nombre": "Empresa de transporte",
       "requiere_destino_registrado": true,
       "presentacion_ruta": "MAPA"
     }
@@ -1435,8 +1981,91 @@ Respuesta `200`:
 }
 ```
 
+#### Ejemplo para Clínicas de referencia
+
+```http
+GET /api/v1/solicitudes/opciones-creacion/?empresa_id=3b0407a3-bc31-4d31-9619-7a3f01ac0b96&modalidad=CLINICA_REFERENCIA&origen_id=2de2d88f-65b5-4e3e-951f-0f6faf8002e3
+```
+
+Ejemplo de respuesta `200` para un gerente de operaciones.
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "sucursal_id": null,
+  "modalidad_seleccionada": "CLINICA_REFERENCIA",
+  "mensaje_disponibilidad": null,
+  "puede_crear_envio_especial": true,
+  "modalidades": [
+    {
+      "codigo": "ENTRE_SUCURSALES",
+      "nombre": "Entre sucursales",
+      "requiere_destino_registrado": true,
+      "presentacion_ruta": "MAPA"
+    },
+    {
+      "codigo": "CLINICA_REFERENCIA",
+      "nombre": "Clínicas de referencia",
+      "requiere_destino_registrado": true,
+      "presentacion_ruta": "MAPA"
+    },
+    {
+      "codigo": "EMPRESA_TRANSPORTE",
+      "nombre": "Empresa de transporte",
+      "requiere_destino_registrado": true,
+      "presentacion_ruta": "MAPA"
+    },
+    {
+      "codigo": "ESPECIAL",
+      "nombre": "Envío especial",
+      "requiere_destino_registrado": false,
+      "presentacion_ruta": "SOLO_KILOMETROS"
+    }
+  ],
+  "origenes": [
+    {
+      "sucursal_id": "d2c7775a-8223-4cf7-b23b-e11caf453120",
+      "sucursal_nombre": "Sucursal Centro",
+      "ubicacion": {
+        "id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
+        "nombre": "Sucursal Centro",
+        "tipo_codigo": "SUCURSAL",
+        "departamento": "Francisco Morazán",
+        "municipio": "Distrito Central",
+        "ciudad": "Tegucigalpa",
+        "colonia": "Centro",
+        "direccion": "Avenida principal",
+        "latitud": "14.101200",
+        "longitud": "-87.193100"
+      }
+    }
+  ],
+  "destinos": [
+    {
+      "sucursal_id": null,
+      "sucursal_nombre": null,
+      "ubicacion": {
+        "id": "3c18fa32-7bc2-4743-9744-f22453730413",
+        "nombre": "Clínica de referencia Norte",
+        "tipo_codigo": "CLINICA_REFERENCIA",
+        "departamento": "Francisco Morazán",
+        "municipio": "Distrito Central",
+        "ciudad": "Tegucigalpa",
+        "colonia": "El Hato",
+        "direccion": "Bulevar del Norte",
+        "latitud": "14.120000",
+        "longitud": "-87.180000"
+      }
+    }
+  ]
+}
+```
+
 Reglas para el frontend:
 
+- los gerentes con permiso `solicitud.crear` limitado a sucursales reciben
+  únicamente `ENTRE_SUCURSALES`. El origen sigue limitado a sus sucursales.
+  Consultar opciones o crear directamente con otra modalidad responde `403`;
 - si no se envía `modalidad`, `destinos` se devuelve como `[]`;
 - con `modalidad=ENTRE_SUCURSALES` pero sin origen seleccionado, se devuelven
   los `origenes` autorizados y `destinos: []`, sin error;
@@ -1448,11 +2077,21 @@ Reglas para el frontend:
   disponibles en el mismo departamento."`. Si el origen carece de departamento,
   responde200 con mensaje para solicitar su actualización al administrador.
   Mostrar estos mensajes como estado vacío, no como error de conexión;
-- `ESPECIAL` solo aparece para `GERENTE_OPERACIONES` y devuelve destinos
-  vacíos porque utiliza `destino_especial`;
-- para `EMPRESA_TRANSPORTE`, `sucursal_id` y `sucursal_nombre` de cada destino
-  son `null`;
-- una empresa, sucursal u origen fuera del alcance responde `404`;
+- `ESPECIAL` se devuelve si el usuario tiene `solicitud.crear_envio_especial`
+  para la empresa. Gerencia de Operaciones cuenta con este permiso. Los
+  destinos van vacíos porque esta modalidad usa `destino_especial`;
+- para `CLINICA_REFERENCIA` y `EMPRESA_TRANSPORTE`, `sucursal_id` y
+  `sucursal_nombre` de cada destino son `null`;
+- `CLINICA_REFERENCIA` se incluye para el administrador Corporate, el gerente
+  de operaciones y demás usuarios con `solicitud.crear` en toda la empresa.
+  Este alcance también permite `EMPRESA_TRANSPORTE`. Solo ofrece clínicas de referencia activas,
+  aprobadas y habilitadas como destino para la empresa. Si hay orígenes
+  autorizados y no hay destinos, devuelve `200`, `destinos: []` y
+  `mensaje_disponibilidad: "No hay clínicas de referencia habilitadas como destino."`.
+- En `CLINICA_REFERENCIA`, si no hay orígenes autorizados, devuelve ambas listas
+  vacías y `mensaje_disponibilidad: "No hay sucursales disponibles para crear solicitudes."`.
+- Una empresa o sucursal fuera del alcance responde `404`. En `ENTRE_SUCURSALES`
+  y `CLINICA_REFERENCIA`, la misma regla se aplica al origen indicado.
 - solicitar `ESPECIAL` sin permiso responde `403`;
 - Network responde `409` mientras la creación dependa de ruta y cotización.
 
@@ -1528,7 +2167,7 @@ Lista paginada y limitada por los permisos anteriores. Filtros opcionales:
 | `solicitada_por_id` | UUID del usuario que creó la solicitud. |
 | `prioridad` | `NORMAL` o `PRIORITY`. |
 | `estado` | Uno de los estados oficiales de solicitud. |
-| `modalidad` | `ENTRE_SUCURSALES`, `EMPRESA_TRANSPORTE` o `ESPECIAL` en Corporate. |
+| `modalidad` | `ENTRE_SUCURSALES`, `CLINICA_REFERENCIA`, `EMPRESA_TRANSPORTE` o `ESPECIAL` en Corporate. |
 
 Respuesta `200` completa de ejemplo:
 
@@ -1662,28 +2301,20 @@ cuando `pagina_siguiente` no es `null`.
 
 ### `POST /api/v1/solicitudes/`
 
-Disponible actualmente en Corporate. Ejemplo:
+Ejemplo de alta para **Clínicas de referencia** en Corporate.
 
 ```json
 {
   "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
-  "sucursal_id": null,
+  "sucursal_id": "d2c7775a-8223-4cf7-b23b-e11caf453120",
   "prioridad": "PRIORITY",
-  "modalidad": "ENTRE_SUCURSALES",
+  "modalidad": "CLINICA_REFERENCIA",
   "tipo_servicio_id": "8814652b-d743-4385-9cd9-32e66a9c2d5d",
   "origen_id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
   "destino_id": "3c18fa32-7bc2-4743-9744-f22453730413",
   "notas": "Entregar directamente en recepción.",
-  "articulos": [
-    {
-      "tipo_articulo": "Muestra de laboratorio",
-      "descripcion": "Contenedor sellado",
-      "cantidad": "2.00",
-      "codigo_referencia": "LAB-2026-001",
-      "condicion_transporte": "Temperatura controlada",
-      "notas": null
-    }
-  ]
+  "cantidad_tubos": 2,
+  "cantidad_frascos": 0
 }
 ```
 
@@ -1692,6 +2323,7 @@ Modalidades de Corporate/Analiza:
 | Código | Origen y destino | Presentación |
 |---|---|---|
 | `ENTRE_SUCURSALES` | Sucursal activa hacia otra sucursal activa de la misma empresa, país y departamento; ciudades/municipios pueden diferir. | `MAPA` |
+| `CLINICA_REFERENCIA` | Sucursal habilitada hacia una clínica de referencia activa, aprobada y habilitada como destino de la misma empresa. | `MAPA` |
 | `EMPRESA_TRANSPORTE` | Sucursal activa hacia una ubicación aprobada cuyo tipo sea `EMPRESA_TRANSPORTE`. | `MAPA` |
 | `ESPECIAL` | Sucursal activa hacia una descripción libre; no utiliza `destino_id`. | `SOLO_KILOMETROS` |
 
@@ -1709,31 +2341,34 @@ Ejemplo de creación especial:
   "tipo_servicio_id": "8814652b-d743-4385-9cd9-32e66a9c2d5d",
   "origen_id": "2de2d88f-65b5-4e3e-951f-0f6faf8002e3",
   "destino_id": null,
-  "destino_especial": "Entregar documentos en oficinas centrales del proveedor",
+  "destino_especial": "Entregar en recepción de oficinas centrales",
   "notas": null,
-  "articulos": [
-    {
-      "tipo_articulo": "Documentos",
-      "cantidad": "1.00"
-    }
-  ]
+  "cantidad_tubos": 0,
+  "cantidad_frascos": 1
 }
 ```
 
 Reglas:
 
-- requiere al menos un artículo y cada cantidad debe ser mayor que cero;
+- `prioridad` es opcional al crear. Si se omite, se registra `NORMAL`. Para
+  marcar un envío como prioritario, enviar explícitamente `"prioridad": "PRIORITY"`;
+- enviar `cantidad_tubos` y `cantidad_frascos` como enteros no negativos. La suma debe ser positiva;
 - la empresa y sucursal deben estar activas y dentro de
   `solicitud.crear`;
 - el origen debe estar activo, aprobado y habilitado como origen para la
   empresa; en Corporate también debe corresponder a una sucursal activa;
 - el destino debe estar activo, aprobado y habilitado como destino para la
   misma empresa;
+- Para `CLINICA_REFERENCIA`, usar la ubicación de una sucursal autorizada
+  como origen y tomar el destino de `destinos[].ubicacion.id`. El `201`
+  devuelve `modalidad: "CLINICA_REFERENCIA"` y `presentacion_ruta: "MAPA"`.
+  Un destino ajeno, inactivo o sin autorización devuelve `404`. Si el tipo
+  del destino es incorrecto o está inactivo, devuelve `400` bajo `destino_id`.
 - el tipo de servicio debe estar activo;
 - el backend genera el número y crea la solicitud inicialmente `PENDING`;
   si encuentra un motorista elegible, la asigna en la misma operación y la
   respuesta `201` ya trae `estado: "ASSIGNED"` y `repartidor_asignado_id`;
-- solicitud, artículos, eventos, asignación y notificación se guardan
+- solicitud, eventos, asignación y notificación se guardan
   atómicamente;
 - `ESPECIAL` exige los permisos `solicitud.crear` y
   `solicitud.crear_envio_especial`; el segundo se entrega al rol
@@ -1747,10 +2382,102 @@ Network responde `409 Conflict` mientras no exista cálculo de ruta y tarifa en
 el backend. El frontend no debe intentar enviar precios o distancias para
 evitar esta protección.
 
+### `GET /api/v1/solicitudes/pendientes-asignacion/`
+
+Consulta paginada para el panel administrativo de Corporate y Network.
+Incluye solicitudes vigentes sin motorista y reasignaciones pendientes.
+Ordena la espera más larga primero y respeta el alcance común de
+`solicitud.ver` y `solicitud.asignar`. Admite `empresa_id`, `sucursal_id`,
+`pagina`, `tamano_pagina` y `solo_con_demora=true` para limitar el resultado
+a esperas de al menos 15 minutos.
+
+```json
+{
+  "conteo": 1,
+  "pagina_siguiente": null,
+  "pagina_anterior": null,
+  "resultados": [
+    {
+      "id": "bf9490a0-aeb4-4df5-8bd1-8c1341ddfeac",
+      "numero": "SOL-20261203-BF9490A0",
+      "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+      "sucursal": {"id": "d2c7775a-8223-4cf7-b23b-e11caf453120", "nombre": "Sucursal Centro"},
+      "origen_nombre": "Sucursal Centro",
+      "estado": "PENDING",
+      "prioridad": "NORMAL",
+      "reasignacion_pendiente": false,
+      "pendiente_desde": "2026-12-03T10:00:00-06:00",
+      "minutos_en_espera": 18,
+      "en_demora": true,
+      "motivo_alerta": {
+        "codigo": "SIN_GPS_VIGENTE",
+        "mensaje": "Hay motoristas aptos sin GPS reciente y preciso."
+      }
+    }
+  ]
+}
+```
+
+`pendiente_desde` usa la creación del envío o el retiro del motorista más
+reciente. La pantalla puede refrescar la consulta para actualizar el tiempo.
+`sucursal` admite `null`, en cuyo caso se puede mostrar `origen_nombre`.
+`en_demora` marca el umbral desde la primera lectura y `motivo_alerta`
+contiene el diagnóstico guardado al emitir el aviso. Puede ser `null`
+mientras el servidor aún prepara el aviso. El detalle de la solicitud
+devuelve el diagnóstico actualizado.
+
+El servidor revisa la espera una vez por minuto aunque la web esté cerrada
+y registra un aviso `DEMORA_ASIGNACION` por cada período que cumpla el umbral.
+Se entrega en la bandeja existente a los usuarios activos con ambos permisos
+en el alcance de la solicitud. La asignación o el cierre retiran el envío
+del panel y archivan el aviso, incluido su conteo de no leídos.
+
 ### `GET /api/v1/solicitudes/{solicitud_id}/`
 
 Devuelve el resumen más notas, artículos, eventos y fechas operativas. Una
 solicitud inexistente o fuera del alcance responde `404`.
+
+#### Diagnóstico de asignación
+
+El campo `diagnostico_asignacion` se incluye en este GET. Su valor es `null`
+si el envío tiene motorista, está cerrado o quien consulta carece de
+`solicitud.asignar` en el alcance de la solicitud. Para solicitudes pendientes
+y reasignaciones pendientes sin motorista, la API devuelve el estado de la
+flota al momento de la consulta.
+
+```json
+{
+  "diagnostico_asignacion": {
+    "codigo": "SIN_GPS_VIGENTE",
+    "mensaje": "Hay motoristas aptos sin GPS reciente y preciso.",
+    "modo": "AUTOMATICA",
+    "consultado_en": "2026-12-02T17:00:00+00:00",
+    "motoristas_elegibles": 0,
+    "motivos": [
+      {"codigo": "SIN_JORNADA_ACTIVA", "mensaje": "Hay motoristas sin jornada activa.", "motoristas": 1},
+      {"codigo": "SIN_GPS_VIGENTE", "mensaje": "Hay motoristas aptos sin GPS reciente y preciso.", "motoristas": 2}
+    ]
+  }
+}
+```
+
+Mostrar `mensaje` como explicación principal. En `motivos` cada motorista
+se cuenta una sola vez según el primer requisito que le falta. Si ninguno
+es elegible, el motivo principal corresponde al bloqueo de los candidatos
+que más avanzaron en la validación. `PENDIENTE_ASIGNACION` indica que hay
+candidatos elegibles en ese momento. En Network se usa `modo=MANUAL` y se
+evalúa su flota global. La consulta no ejecuta asignaciones.
+
+Cuando un motivo tiene el código `ENVIO_EXCLUSIVO_EN_CURSO`, su campo
+`detalle_exclusividad` desglosa cuántos motoristas tienen un envío `prioritario`,
+un movimiento `especial` o `ambos`. Solo se devuelven los conteos mayores que
+cero. Si hay un único tipo de exclusividad, `mensaje` lo indica directamente.
+
+Otros códigos incluyen `DIA_OPERATIVO_CERRADO`, `CANTIDADES_PENDIENTES`,
+`ORIGEN_SIN_DEPARTAMENTO`, `SIN_COBERTURA`, `MOTORISTA_INACTIVO`,
+`SIN_ROL_OPERATIVO`, `EN_ALMUERZO`,
+`ESTADO_NO_DISPONIBLE`, `ENVIO_EXCLUSIVO_EN_CURSO`, `LIMITE_SOLICITUDES`,
+`CUPO_RECIPIENTES_INSUFICIENTE` y `ESPECIAL_REQUIERE_EXCLUSIVIDAD`.
 
 Respuesta `200` completa de ejemplo:
 
@@ -1798,6 +2525,7 @@ Respuesta `200` completa de ejemplo:
   "kilometros_envio_especial": null,
   "estado": "AT_PICKUP",
   "creado_en": "2026-09-28T14:00:00Z",
+  "diagnostico_asignacion": null,
   "notas": "Entregar directamente en recepción.",
   "articulos": [
     {
@@ -1979,37 +2707,18 @@ Respuesta `200` completa del listado:
 }
 ```
 
-`POST /api/v1/vehiculos/` recibe:
+Los vehículos se registran y editan exclusivamente dentro de `vehiculo` en
+POST/PATCH de motoristas. POST `/vehiculos/` y PATCH `/vehiculos/{id}/` fueron
+retirados y responden **405** a peticiones autenticadas. Los GET conservan
+permisos, filtros, paginación y formato de respuesta.
 
-```json
-{
-  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
-  "placa": "HBA-1234",
-  "tipo": "MOTOCICLETA",
-  "marca": "Honda",
-  "modelo": "XR150",
-  "anio": 2026,
-  "estado": "ACTIVO",
-  "notas": null
-}
-```
+El backend crea únicamente MOTOCICLETA. Los tipos históricos AUTOMOVIL,
+PANEL, ESPECIAL y OTRO se conservan para consulta y trazabilidad.
+`capacidad_carga_kg` es obsoleto y no editable; en respuestas sigue como null
+o conserva su valor histórico. Estados: ACTIVO, MANTENIMIENTO, FUERA_SERVICIO,
+INACTIVO. La placa normalizada es única en cada despliegue.
 
-En Corporate, `empresa_id` es obligatorio. En Network debe omitirse porque la
-flota operativa tiene alcance global. La placa se normaliza a mayúsculas y es
-única dentro de cada despliegue.
-
-En creación, `tipo` solo admite `MOTOCICLETA`. Los tipos anteriores
-(`AUTOMOVIL`, `PANEL`, `ESPECIAL`, `OTRO`) permanecen consultables en registros
-históricos, pero no se pueden crear ni asignar a un motorista operativo.
-`capacidad_carga_kg` no se envía en `POST`: es obsoleto, no editable y no
-obligatorio. En respuestas puede seguir como `null` o conservar el valor
-histórico de vehículos antiguos.
-
-Estados: `ACTIVO`, `MANTENIMIENTO`, `FUERA_SERVICIO`, `INACTIVO`.
-
-`POST /api/v1/vehiculos/` responde `201` y
-`GET /api/v1/vehiculos/{vehiculo_id}/` responde `200` con el mismo objeto
-completo:
+`GET /api/v1/vehiculos/{vehiculo_id}/` responde **200** con este objeto completo:
 
 ```json
 {
@@ -2040,7 +2749,7 @@ decimales históricos se representan como texto.
 {
   "usuario_id": "ef19583b-459c-491e-becf-8e2f3f407673",
   "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
-  "vehiculo_id": "9f1c7da2-e2a4-4a86-8bdb-6ddde60a6354",
+  "vehiculo": {"placa": "HBA-1234", "marca": "Honda", "modelo": "XR150"},
   "departamento_operacion": "Francisco Morazán"
 }
 ```
@@ -2048,10 +2757,11 @@ decimales históricos se representan como texto.
 El usuario debe estar activo y poseer previamente el rol técnico de motorista.
 En Corporate el rol y el vehículo deben pertenecer a la misma empresa. En
 Network tanto el rol como el perfil tienen alcance global.
-Desde0.51, Corporate obtiene el país de la empresa al configurar el departamento.
-Network requiere además `pais_operacion_id`. Omitir ambos campos crea un perfil
-sin cobertura, que no recibirá asignaciones hasta configurarlo. Véase0.51 para
-el formulario administrativo y los filtros por solicitud.
+`departamento_operacion` es obligatorio. Corporate obtiene el país de la
+empresa y Network requiere `pais_operacion_id`. El objeto `vehiculo` y todos
+sus datos son opcionales. Al omitirlo, el perfil guarda su cobertura y responde
+con `vehiculo: null`. El motorista puede iniciar jornada y recibir asignaciones
+sin moto, con una moto sin placa o con una moto inactiva.
 
 El perfil nace con:
 
@@ -2063,9 +2773,50 @@ El perfil nace con:
 }
 ```
 
+### `GET /api/v1/repartidores/cuentas-elegibles/`
+
+Para completar el alta de una cuenta existente. Devuelve cuentas activas que
+tienen el rol de motorista vigente y carecen de perfil de motorista.
+Un perfil inactivo ya existente también excluye la cuenta.
+
+- Corporate requiere `empresa_id` y el permiso `repartidor.administrar` sobre
+  esa empresa. Solo incluye `REPARTIDOR_CORPORATIVO` de dicha empresa.
+- Network requiere el permiso global `repartidor.administrar`. Se omite
+  `empresa_id` y solo se incluyen cuentas globales con `REPARTIDOR_RED`.
+- Usa `pagina` y `tamano_pagina`. El filtro se aplica antes de paginar y
+  `conteo` indica el total de cuentas elegibles. En el alta se envía el
+  `id` del resultado como `usuario_id`.
+
+```http
+GET /api/v1/repartidores/cuentas-elegibles/?empresa_id=3b0407a3-bc31-4d31-9619-7a3f01ac0b96&pagina=1&tamano_pagina=20
+Authorization: Bearer <token_acceso>
+```
+
+```json
+{
+  "conteo": 1,
+  "pagina_siguiente": null,
+  "pagina_anterior": null,
+  "resultados": [
+    {
+      "id": "4b2b3d89-b406-4143-86ec-34095cc6a33d",
+      "correo": "motorista@ejemplo.test",
+      "nombres": "Ana",
+      "apellidos": "Paz",
+      "telefono": null,
+      "estado": "ACTIVO",
+      "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+      "sucursal_id": null
+    }
+  ]
+}
+```
+
+### Listado de motoristas y disponibilidad
+
 `GET /api/v1/repartidores/` acepta `empresa_id`, `estado_operativo`,
 `capacidad` (calculada) y `activo`. `GET /api/v1/repartidores/disponibles/`
-devuelve motoristas activos, con usuario y motocicleta activos, estado
+devuelve motoristas con perfil y usuario activos, estado
 `AVAILABLE` o `ON_ROUTE` con al menos una solicitud activa, menos de cinco
 solicitudes activas y sin una solicitud prioritaria activa ni un envío
 especial exclusivo en curso.
@@ -2125,7 +2876,8 @@ Ejemplo `200`:
 
 `POST /api/v1/repartidores/` responde `201`, mientras
 `GET /api/v1/repartidores/{repartidor_id}/` y el `PATCH` operativo responden
-`200`. Los tres devuelven el mismo objeto completo, sin sobre de paginación:
+`200`. Los tres devuelven el perfil completo sin sobre de paginación. El GET
+de detalle incluye además `proxima_parada`.
 
 ```json
 {
@@ -2170,6 +2922,46 @@ Ejemplo `200`:
 `vehiculo` es `null` si todavía no fue asignado. En Network,
 `empresa_id` es `null` tanto en el motorista como en su vehículo. El campo
 `telefono` del usuario también puede ser `null` o texto vacío.
+
+#### Próxima parada en el detalle administrativo del motorista
+
+En el GET de detalle, `proxima_parada` usa la misma secuencia operativa que
+`GET /api/v1/rutas/mi-ruta/`. Puede ser `null` si el motorista no tiene
+jornada vigente, no tiene paradas o la solicitud de la próxima parada
+queda fuera del alcance de `solicitud.ver`. En la flota compartida, se
+evalúa el alcance sobre la empresa y sucursal de la solicitud.
+
+```json
+{
+  "proxima_parada": {
+    "solicitud_id": "bf9490a0-aeb4-4df5-8bd1-8c1341ddfeac",
+    "numero_solicitud": "SOL-20261202-BF9490A0",
+    "tipo": "RECOLECCION",
+    "estado_solicitud": "GOING_TO_PICKUP",
+    "ubicacion_nombre": "Ciudad Nueva",
+    "destino_especial": null,
+    "version_ruta": 2,
+    "criterio": {
+      "codigo": "CERCANIA_GPS",
+      "mensaje": "Es la parada elegible más cercana según el GPS al planificar.",
+      "distancia_metros": 33
+    }
+  }
+}
+```
+
+Mostrar la ubicación y `criterio.mensaje`. La distancia es aproximada en
+línea recta y corresponde al GPS usado al planificar esa versión. Es
+`null` si no quedó registrada o la cuenta carece de `repartidor.ver_ubicacion`
+para toda la empresa en Corporate o a nivel global en Network. Para rutas
+anteriores se informa el orden conservado o la precedencia operativa que
+aplique, sin estimar una distancia histórica.
+
+El criterio también puede ser `ORDEN_GUARDADO`, `ORDEN_ASIGNACION`,
+`RECOLECCION_EN_CURSO`, `ENTREGA_EN_CURSO`, `EVIDENCIA_PENDIENTE`,
+`ENTREGA_PRIORITARIA` o `ENVIO_ESPECIAL_EN_CURSO`. Para un envío especial,
+usar `destino_especial` si `ubicacion_nombre` es `null`. La lectura no
+cambia la ruta ni consulta Google.
 
 El motorista consulta sus propios datos sin conocer previamente su UUID:
 
@@ -2225,8 +3017,8 @@ obsoletos. `EMPTY` significa cero solicitudes activas,
 estos valores al asignar, reasignar, cancelar, fallar o finalizar una solicitud.
 Los estados activos son `ASSIGNED`, `GOING_TO_PICKUP`, `AT_PICKUP`,
 `PICKED_UP`, `IN_TRANSIT` y `AT_DESTINATION`; `PENDING` y los terminales no
-cuentan. No se acepta un cambio operativo sin efecto. Para quedar `AVAILABLE`
-se requiere motocicleta activa. Todo cambio efectivo queda en historial.
+cuentan. No se acepta un cambio operativo sin efecto. Todo cambio efectivo
+queda en historial.
 
 ### Asignación automática en Corporate
 
@@ -2234,7 +3026,7 @@ se requiere motocicleta activa. Todo cambio efectivo queda en historial.
 motorista elegible más cercano al origen. Usa la distancia GPS en línea recta
 entre el último punto registrado del motorista y el origen; **no** es
 distancia vial, ETA ni una llamada a Google Maps. Solo considera perfiles
-activos de la misma empresa, con usuario y motocicleta activos, estado
+activos de la misma empresa, con usuario activo, estado
 `AVAILABLE` o `ON_ROUTE` con carga activa, menos de cinco solicitudes, sin
 prioritario activo ni envío especial exclusivo. Las cuentas de prueba siguen
 las mismas reglas.
@@ -2279,7 +3071,7 @@ Reglas:
 - la primera asignación requiere `solicitud.asignar`;
 - cambiar de motorista requiere `solicitud.reasignar`;
 - la solicitud debe estar `PENDING` o `ASSIGNED`;
-- el motorista debe estar activo, con motocicleta activa y estado `AVAILABLE`,
+- el motorista debe estar activo y en estado `AVAILABLE`,
   o `ON_ROUTE` si ya atiende solicitudes y aún puede recibir otra;
 - el máximo es cinco solicitudes activas, controlado exclusivamente en el
   backend; al intentar una sexta se responde `409` con
@@ -2739,8 +3531,8 @@ Las coordenadas son opcionales. Si están disponibles deben enviarse juntas:
 }
 ```
 
-También se permite un objeto vacío. El motorista necesita perfil, usuario y
-vehículo activos, además de `jornada.iniciar`. Su estado debe ser `OFFLINE` o
+También se permite un objeto vacío. El motorista necesita perfil y usuario
+activos, además de `jornada.iniciar`. Su estado debe ser `OFFLINE` o
 `AVAILABLE`. Solo puede existir una jornada activa por motorista.
 
 La respuesta `201` contiene:
@@ -2935,10 +3727,10 @@ secuencia de paradas; consultar este `GET` no crea versiones. Antes de recoger
 una solicitud aparecen
 `RECOLECCION` y `ENTREGA`; después, solo la entrega.
 
-Desde 0.35.0 el criterio es `CERCANIA_GPS`: ordena servicios completos por
-cercanía geográfica aproximada, conserva el servicio iniciado y guarda el orden.
-Sin GPS válido mantiene lo guardado y añade nuevos por antigüedad. No optimiza
-calles ni tráfico; ver contrato detallado al final. Un prioritario ya recogido aparece primero para
+El criterio `CERCANIA_GPS` ordena las paradas elegibles por cercanía geográfica
+aproximada. Con GPS vigente, una nueva asignación puede cambiar la próxima
+recolección normal antes de confirmar la llegada. Sin GPS válido se conserva
+el orden guardado. Un prioritario ya recogido aparece primero para
 ir directamente a su destino. Un envío `ESPECIAL` ya recogido también toma
 precedencia y usa `tipo=ENVIO_ESPECIAL`, `ubicacion=null`, la descripción en
 `destino_especial` y `presentacion_ruta=SOLO_KILOMETROS`. Para su recolección
@@ -3330,9 +4122,9 @@ motorista anterior; por ahora no existe un historial propio independiente de
 las solicitudes visibles. Para las paradas pendientes y la próxima acción se
 usa `GET /api/v1/rutas/mi-ruta/`, con orden estable por cercanía GPS desde 0.35.0.
 
-En Analiza, `modalidad` distingue `ENTRE_SUCURSALES`,
-`EMPRESA_TRANSPORTE` y `ESPECIAL`. En las dos primeras, `origen` y `destino`
-incluyen coordenadas registradas. `presentacion_ruta: "MAPA"` expresa la
+En Analiza, `modalidad` distingue `ENTRE_SUCURSALES`, `CLINICA_REFERENCIA`,
+`EMPRESA_TRANSPORTE` y `ESPECIAL`. Las tres modalidades con destino registrado
+incluyen coordenadas de `origen` y `destino`. `presentacion_ruta: "MAPA"` expresa la
 presentación prevista, pero **no** significa que la respuesta ya incluya
 polilínea, ruta calculada, distancia de Google, ETA ni redirección al tomar
 otra calle. En `ESPECIAL`, `destino` es `null`, se muestra el texto
@@ -3371,13 +4163,6 @@ estas API y los permisos recibidos en `mi-perfil`. Ocultar botones en la UI no
 reemplaza las validaciones del backend.
 
 ## 27. Endpoints futuros
-
-La recuperación de contraseña por correo está prevista para una fase posterior
-y utilizará la API de Brevo cuando el proveedor sea `LOCAL`. No aplicará al
-proveedor `JWT_CORPORATIVO`, cuya recuperación dependerá del sistema central.
-Todavía no existe un endpoint disponible, no se ha instalado una dependencia
-para Brevo y no se requieren credenciales de ese proveedor en la configuración
-actual.
 
 Cuando se implemente una API nueva deberá agregarse primero a la tabla de
 endpoints, documentar su contrato completo y registrar el cambio en el
@@ -3572,6 +4357,13 @@ de ubicación con precisión. Motoristas de prueba siguen las mismas reglas.
 El fallback sin GPS solo existe si se configura expresamente
 `ASIGNACION_REQUIERE_GPS_VIGENTE=false`; no es el valor recomendado.
 La asignación manual autorizada permite decidir ante falta de GPS.
+
+Al sincronizar una jornada, el backend corrige `registrada_en` del primer
+punto si es la secuencia 1 de una sesión GPS, encabeza el lote y quedó hasta
+un segundo antes del inicio oficial. La API guarda y devuelve la hora de
+inicio de la jornada y acepta el reenvío del mismo punto sin duplicarlo. Los
+puntos posteriores y los que quedan fuera de ese margen siguen sujetos al
+intervalo de la jornada. Las coordenadas y la secuencia conservan sus valores.
 
 ### Sesiones y secuencias para verificar sincronización
 
@@ -4087,6 +4879,22 @@ el campo desconocido. Errores operativos del POST:
 | 503 | `CONEXION_GOOGLE` / `CUOTA_GOOGLE` / `FALLA_GOOGLE` | GET para consultar si hay fecha de reintento; no retry automático. |
 | 503 | `CONFIGURACION_GOOGLE` / `SIN_RUTA` / `RESPUESTA_INVALIDA` / `COORDENADAS_INVALIDAS` / `PARADAS_INVALIDAS` | No retry automático; revisar configuración/itinerario. |
 
+Si el POST devuelve `REINTENTO_EXPLICITO_REQUERIDO`, Flutter debe consultar
+`GET /api/v1/rutas/mi-ruta/` y leer `ruta_vial.codigo_error` para mostrar
+el motivo anterior. Mantener el mapa y las paradas visibles. Si la ruta sigue
+`FALLIDA` y tiene `reintento_desde`, habilitar **Reintentar trazado** desde esa
+hora. Al tocarlo, enviar la `version_actual` del GET y `reintentar: true`.
+Si el backend responde `LIMITE_INTENTOS` o `FALLA_NO_REINTENTABLE`, conservar
+el mapa y dejar de ofrecer reintentos para esa versión.
+
+El registro `Ruta vial 503 codigo=…` incluye el estado HTTP del proveedor
+como `http_proveedor=` cuando el cálculo recibe una respuesta HTTP de error.
+Por ejemplo, `FALLA_GOOGLE` con `http_proveedor=400` indica que Google rechazó
+la petición, mientras que `http_proveedor=502` indica un fallo transitorio.
+Si un intento posterior devuelve `REINTENTO_EXPLICITO_REQUERIDO`, el registro
+`Ruta vial 409` muestra la `causa=` almacenada. Los registros indican la versión
+del itinerario y omiten las claves, coordenadas y el texto del proveedor.
+
 `401` sin sesión; `403` sin permiso; `404` sin motorista propio activo.
 Solo fallos transitorios (`CONEXION_GOOGLE`, `CUOTA_GOOGLE` o error HTTP 5xx)
 habilitan reintento tras 30 segundos en el primer fallo, o 60 en el segundo.
@@ -4344,7 +5152,7 @@ No confundir suspender una **cuenta** con poner al motorista en `PAUSED` o
 Se cierra la asignación anterior como `REASIGNADA`, conservando motorista,
 fechas, evidencias, eventos y GPS. El perfil retirado queda `OUT_OF_SERVICE`
 y su cupo se recalcula. Se buscan reemplazos de la misma empresa por GPS
-vigente, estado operativo, motocicleta, rol, prioridad y límite de cinco.
+vigente, estado operativo, rol, prioridad y límite de cinco.
 La selección y asignación conservan transacciones y bloqueo del motorista.
 
 - Si no se había recogido: vuelve a `PENDING` mientras se busca reemplazo y
@@ -5635,7 +6443,7 @@ solicitud→motorista→jornada y vuelve a verificar el primer servicio. Solo ej
 `ASSIGNED→GOING_TO_PICKUP` o recupera `PICKED_UP→IN_TRANSIT`; repetirla no duplica
 eventos. `aceptada_en` existente representa esta activación, no aceptar una oferta.
 
-Exige usuario/perfil/rol operativos, motocicleta activa, estado AVAILABLE/ON_ROUTE,
+Exige usuario/perfil/rol operativos, estado AVAILABLE/ON_ROUTE,
 jornada activa y GPS propio vigente de esa jornada, con los filtros existentes.
 Sin GPS o con pausa/offline/fuera de servicio espera, sin aceptación manual.
 Corporate conserva su corte diario del servidor. El próximo GPS válido recupera
@@ -5783,6 +6591,16 @@ Para ENTRE_SUCURSALES se exige:
 - Ubicaciones activas y aprobadas para la empresa, con usos origen/destino
   autorizados; el usuario solo puede escoger un origen dentro de su alcance.
 - Mismo país y departamento registrado en ambas ubicaciones.
+
+**Destinos de Analiza en Corporate (actualizados el 2026-11-30).** Las
+sucursales con `permite_destino` activo son `TEG-004` Ciudad Nueva,
+`TEG-014` Tres Caminos, `PSO-001` Danlí, `CMG-001` Analiza Comayagua,
+`CHL-003` Hospital del Sur y `SPS-002` Boulevard del Norte.
+Esta configuración está aplicada al catálogo local y al de producción. Las
+34 sucursales activas conservan su habilitación de origen. El filtro por
+departamento y la exclusión de la propia sucursal se aplican después de
+consultar estos permisos. El frontend muestra los destinos de la API y
+el mensaje de disponibilidad cuando la lista está vacía.
 
 Ciudad, municipio y colonia se conservan: no se renombran para forzar cobertura.
 Pueden diferir ciudad/municipio. No se impone un radio, un máximo de km ni un
@@ -5951,9 +6769,11 @@ real: su lugar en el plan supone haber completado antes su recolección.
   Es una aproximación por proximidad; no promete el mínimo global de tiempo/km.
 - Los empates favorecen antigüedad de asignación/creación y UUID estable. Esta
   política no introduce un plazo máximo de espera ni un umbral de antigüedad.
-- Conserva la parada que ya está en curso o esperando evidencia. Una asignación
-  nueva puede reorganizar las paradas posteriores, sin cambiar constantemente la
-  dirección que ya está siguiendo el motorista. Se libera esa parada al completarla.
+- Una asignación o reasignación que añade paradas puede cambiar una recolección
+  normal en `GOING_TO_PICKUP` cuando hay GPS vigente y otra parada elegible queda
+  más cerca. La recolección desplazada conserva su asignación y su historial.
+  La llegada confirmada y la evidencia pendiente, una entrega en curso y una
+  recolección prioritaria o especial ya iniciada conservan su precedencia.
 - Replanifica al asignar/retirar servicios y al completar una parada, incluida una
   foto de recolección. Llegar, recibir GPS, consultar o calcular geometría no
   reordenan por sí solos. Sin GPS vigente conserva los pares solicitud/tipo del
@@ -5996,7 +6816,10 @@ incluso si comparte solicitud o una transición de llegada intenta saltar el ord
 2. `orden_tipo=CERCANIA_GPS` se conserva; ahora la unidad de planificación es la
    parada. Los DTO y endpoints son los existentes, sin campos nuevos obligatorios.
 3. Usar `flujo_actual` como única operación actual: `permite_elegir_etapa=false`,
-   `requiere_aceptacion=false`. No mostrar elección/aceptación/inicio manual.
+   `requiere_aceptacion=false`. Al refrescar mi-ruta por una nueva asignación,
+   actualizar la parada del mapa si cambió `flujo_actual.tramo_id`. Una
+   recolección desplazada puede conservar el estado `GOING_TO_PICKUP` hasta que
+   vuelva a ser la próxima parada.
 4. Tras una foto 201, refrescar mi-ruta y seguir su nuevo `flujo_actual`. Aceptar
    PICKED_UP o IN_TRANSIT tras recolección; no forzar IN_TRANSIT, reenviar foto ni
    mantener la pantalla anterior suponiendo que todavía falta recoger el paquete.
@@ -6125,6 +6948,10 @@ siempre revalida en backend, independientemente de lo mostrado en este listado.
 
 ### Configuración administrativa por motorista
 
+> Contrato histórico retirado por los límites generales. El PATCH actual de
+> perfil edita vehículo, activación y datos de usuario, según la sección final
+> «Edición de vehículos y motoristas». No acepta límites individuales.
+
 ```http
 PATCH /api/v1/repartidores/{repartidor_id}/
 Content-Type: application/json
@@ -6152,13 +6979,13 @@ Content-Type: application/json
 {"cantidad_tubos": 18, "motivo": "Conteo confirmado por la sucursal"}
 ```
 
-Requiere `solicitud.asignar` en el alcance de la solicitud y motivo no vacío.
+Aplica los permisos del PATCH de carga y requiere un motivo no vacío.
 Devuelve 200 con detalle completo. Bloquea solicitud y motorista y registra
 CARGA_ACTUALIZADA con valores anterior/nuevo y motivo. Una cantidad conocida
 puede corregirse antes de recoger, sin superar el cupo; después de recoger o
 terminar se rechaza con 400 `cantidad_tubos`. Respeta el día operativo vigente.
 
-Excepción de regularización: una cantidad histórica null de una solicitud
+Excepción de regularización administrativa: una cantidad histórica null de una solicitud
 activa todavía vigente puede completarse incluso si ya fue recogida. Se registra
 la cantidad real sin inventar datos. Si revela exceso de carga, se muestra FULL
 y cero disponibles; no se reduce la cifra real para hacerla caber. Las terminales
@@ -6513,8 +7340,12 @@ Vercel y configuración móvil. Sin escrituras de datos ni login real durante la
 
 ### Actualización de dominios y CORS (0.40.2)
 
-La base para la web y el móvil es `https://vitago.onrender.com/api/v1/`.
-En el entorno del backend:
+La publicación histórica en Render usó `https://vitago.onrender.com/api/v1/`.
+La configuración vigente del frontend web apunta a
+`https://vitago-back.interactivecore.app/api/v1/`. Véase
+[Publicación del panel web](deploy/README.md).
+
+Configuración del backend para aquel despliegue en Render:
 
 ```env
 SERVIDORES_PERMITIDOS=vitago.onrender.com
@@ -6859,7 +7690,7 @@ añade estas claves superiores:
 
 Si queda una jornada vencida pendiente de mantenimiento, se devuelve en
 `jornada`, con `puede_operar=false`, y `cierre_pendiente=true`. No tratarla como
-operativa. `puede_iniciar_jornada` tiene en cuenta fecha, horario, vehículo,
+operativa. `puede_iniciar_jornada` tiene en cuenta fecha, horario,
 estado y permiso; POST siempre vuelve a validar. Al cerrar hoy, esta bandera
 queda false hasta el siguiente día, aunque `jornada` sea null.
 
@@ -7103,7 +7934,7 @@ externa como prueba, no se hizo commit/push ni se modificó frontend o conexión
 
 ### Cantidades admitidas
 
-Cada solicitud declara únicamente `cantidad_tubos` y `cantidad_frascos` como
+Cada solicitud declara `cantidad_tubos` y `cantidad_frascos` como
 contenido operativo. Ambos son enteros entre0y2147483647. Puede llevar solo
 tubos, solo frascos o ambos; al menos una cantidad debe ser mayor que cero.
 Si un campo se omite en una solicitud nueva, el servidor usa0. Se recomienda
@@ -7258,6 +8089,12 @@ que aún no se recoge y en_transporte lo ya recogido. No se suman dos veces.
 PENDING y terminales no ocupan cupo. Asignar/reasignar/cancelar/fallar/finalizar
 actualiza ambas cargas en el servidor. No enviar capacidad desde el cliente.
 
+En la ficha web del motorista, mostrar un indicador por tipo de recipiente.
+Usar **Cupo de frascos** con `frascos_comprometidos / limite_frascos` y
+**Cupo de tubos** con `tubos_comprometidos / limite_tubos`. El numerador incluye lo que
+el motorista ya recogió y lo que tiene asignado por recoger. Los campos de
+desglose se conservan en la API y pueden consultarse al revisar la carga.
+
 `capacidad=FULL` corresponde a máximo de solicitudes, ambos cupos agotados,
 algún cupo excedido en datos antiguos o cantidades activas desconocidas.
 `AVAILABLE_SPACE` indica que todavía cabe algún tipo; **no garantiza que quepa
@@ -7265,11 +8102,18 @@ cualquier pedido**. Usar los cupos y el filtro con cantidades para una asignaci�
 concreta. Una carga antigua excedida no recibe nuevos pedidos de ningún tipo.
 La falta de cupo conserva409 con `repartidor_id` y mensaje del tipo insuficiente.
 
-### Corrección administrativa de la carga
+### Corrección de tubos y frascos de una solicitud
 
-`PATCH /solicitudes/{solicitud_id}/carga/`, Bearer y permiso `solicitud.asignar`
-en el alcance de la solicitud; devuelve200 y detalle actualizado. Requiere al
-menos una cantidad y un motivo; se pueden cambiar las dos atómicamente:
+`PATCH /api/v1/solicitudes/{solicitud_id}/carga/` devuelve `200` y el detalle
+actualizado. El permiso administrativo `solicitud.asignar` rige en el alcance
+de la solicitud. En Corporate, los gerentes con rol `SOLICITANTE_CORPORATIVO`
+y alcance `SUCURSAL` reciben `solicitud.editar_carga_propia`. Pueden corregir
+solo sus solicitudes de esa sucursal, hasta antes de confirmar la recolección.
+Pueden hacerlo aunque el envío ya esté asignado o el motorista haya llegado.
+
+Usar `puede_editar_carga` del GET de detalle para mostrar la acción **Editar
+tubos y frascos**. El PATCH devuelve ese campo al guardar. Requiere Bearer,
+un motivo y al menos una de las cantidades. Se pueden cambiar ambas juntas.
 
 ```json
 {
@@ -7279,17 +8123,17 @@ menos una cantidad y un motivo; se pueden cambiar las dos atómicamente:
 }
 ```
 
-La cantidad omitida se conserva, no se pone en0. La carga resultante debe ser
-conocida y no vacía. No se modifica una solicitud terminal ni una cantidad
-conocida después de recoger. Datos históricos desconocidos pueden completarse
-una sola vez con el conteo confirmado, incluso si ya se recogió. Se comprueban
-ambos cupos dentro de la transacción; se auditan las cantidades anteriores y
-nuevas, motivo y regularización histórica. Se reintenta la asignación pendiente
-con el mecanismo existente después del commit.
+La cantidad omitida conserva su valor. La carga resultante debe ser conocida
+y contener al menos un tubo o frasco. El backend verifica el cupo del
+motorista, el estado y el día operativo al guardar. La corrección registra
+el usuario, el motivo y las cantidades anteriores y nuevas. La administración
+puede completar cantidades históricas desconocidas después de recoger con el
+conteo confirmado. El backend devuelve `403` fuera del alcance y `400` por
+cupo, cantidades o estado. Después de guardar, reevalúa la asignación pendiente.
 
 `PATCH /solicitudes/{id}/cantidad-tubos/` se conserva como ruta obsoleta para
 compatibilidad, usando el mismo servicio de corrección. Solo cambia tubos;
-si se envía `cantidad_frascos` allí, devuelve400 indicando usar `/carga/`.
+si se envía `cantidad_frascos` allí, devuelve `400` indicando usar `/carga/`.
 Preferir siempre la nueva ruta. Un error sobre frascos conserva ese nombre de
 campo, por ejemplo:
 
@@ -8055,10 +8899,10 @@ Sin `solicitud_id`, disponibles devuelve la flota disponible del alcance, que
 puede incluir varios departamentos; no equivale a candidatos de un servicio.
 La asignación final vuelve a validar todos los requisitos dentro de su transacción.
 
-`POST /api/v1/repartidores/` también acepta cobertura al crear el perfil.
-Corporate requiere departamento y obtiene el país de la empresa; Network
-requiere ambos. Omitir ambos sigue permitido para preparar un perfil pendiente.
-El país solo no configura un perfil; el departamento solo en Network tampoco.
+`POST /api/v1/repartidores/` exige `departamento_operacion` al crear el perfil.
+Corporate obtiene el país de la empresa y Network requiere `pais_operacion_id`.
+Se puede guardar la cobertura y registrar más tarde la motocicleta mediante
+`PATCH /api/v1/repartidores/{repartidor_id}/` con el objeto `vehiculo`.
 
 ### Integración y despliegue
 
@@ -8339,9 +9183,18 @@ sus pasos de integración en Flutter y sus validaciones de llegada.
 
 ### Reintentos disparados por GPS
 
-En Corporate, un envío GPS con puntos nuevos y ubicación vigente comprueba si
-hay pendientes y algún motorista elegible de la empresa antes de recorrer la
-cola. Si la flota está llena, en almuerzo, sin jornada/rol/cobertura/vehículo
+En Corporate, un envío GPS con ubicación vigente comprueba si hay pendientes
+y algún motorista elegible de la empresa antes de recorrer la cola. Un
+reenvío idéntico también puede recuperar una asignación pendiente tras un
+fallo transitorio, sin duplicar el punto GPS ni la asignación.
+
+El `201` de `POST /api/v1/seguimiento/registros/` confirma la recepción del
+lote, que puede incluir puntos nuevos o repetidos. Para ver la asignación,
+consultar después las solicitudes del motorista. Para diagnosticar una
+solicitud pendiente, verificar su origen y cupo con `repartidores/disponibles/`
+filtrado por `solicitud_id`, y la vigencia GPS con `seguimiento/motoristas/`.
+
+Si la flota está llena, en almuerzo, sin jornada/rol/cobertura
 válidos o sin GPS vigente cuando es obligatorio, evita repetir hasta 50 búsquedas.
 La comprobación es de toda la flota de la empresa: el GPS de un motorista lleno
 puede seguir provocando una asignación a otro que tenga cupo y ubicación vigente.
@@ -8412,6 +9265,52 @@ Docker local 0.56.0 activo y saludable en ambos puertos, conservando las mismas
 bases, claves y configuración de conexión. Cero migraciones pendientes en ambos
 servicios. Además, 28 lecturas reales de Corporate respondieron 200 en transacción
 READ ONLY, sin crear sesiones ni modificar datos operativos.
+
+## Serie diaria de entregas por motorista
+
+### `GET /api/v1/reportes/motoristas/entregas/`
+
+Consulta JSON del gráfico en Corporate y Network. `fecha_desde` y
+`fecha_hasta` son obligatorias, inclusivas y en formato `AAAA-MM-DD`.
+`empresa_id` y `repartidor_id` son opcionales. El alcance visible es la
+intersección de `empresa.ver`, `solicitud.ver` y `reporte.ver`, incluidas
+las restricciones por sucursal. En Network, `empresa_id` corresponde a la
+empresa de la solicitud, incluso para un motorista de la flota compartida.
+
+La consulta agrupa las solicitudes `DELIVERED` por fecha de `entregada_en`
+y motorista responsable en ese momento. Usa la zona operativa de cada
+empresa en Corporate y la del servidor en Network. Cada motorista devuelto
+tiene una o más entregas atribuidas visibles en el período. Los días sin
+entregas se omiten y la web puede representarlos como cero. Las entregas sin
+responsable identificable se consultan en el resumen operativo de empresa.
+Las descargas Excel y PDF conservan sus rutas y parámetros.
+
+```http
+GET /api/v1/reportes/motoristas/entregas/?fecha_desde=2026-11-24&fecha_hasta=2026-11-26&empresa_id=3b0407a3-bc31-4d31-9619-7a3f01ac0b96
+Authorization: Bearer <token_acceso>
+```
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "fecha_desde": "2026-11-24",
+  "fecha_hasta": "2026-11-26",
+  "motoristas": [
+    {
+      "repartidor": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "nombres": "Ana",
+        "apellidos": "Paz"
+      },
+      "total_periodo": 3,
+      "entregas_por_dia": [
+        {"fecha_operativa": "2026-11-25", "entregadas": 1},
+        {"fecha_operativa": "2026-11-26", "entregadas": 2}
+      ]
+    }
+  ]
+}
+```
 
 ## 0.57.0 — Resumen mensual/quincenal y servicios diarios (2026-11-04)
 
@@ -8557,3 +9456,220 @@ puertos, claves y volúmenes. Ambos destinos y cero migraciones pendientes
 comprobados dentro de los contenedores en READ ONLY. Sin publicación a Git/Render;
 el despliegue público y la adaptación de selectores del frontend son necesarios
 para utilizar este contrato fuera de Docker local.
+
+### Identidad visual roja de reportes (2026-11-05)
+
+Cambio exclusivamente visual sobre el contrato 0.57.0, para las descargas de
+motoristas y servicios, en Excel/PDF. Títulos, encabezados y pestañas utilizan
+`#D1393D`; encabezados con texto blanco en negrita; filas alternadas `#FBEAEC`.
+El pie y la numeración PDF usan `#B92D33`. El texto normal conserva negro o gris
+neutro: Excel `#333333` y notas `#595959`. Se retiran los matices verdes/turquesa
+`#006A64`, `#EDF6F4`, `#52645E` y `#25332F` de la identidad de estos exportadores.
+No se conserva ningún detalle verde de identidad. Los títulos Excel mantienen
+su fondo sin relleno; solo cambia su color de texto. No se agrega maquetación.
+
+No cambian endpoints, filtros, permisos, cálculos, contenido, archivos,
+MIME ni encabezados HTTP. Tampoco formatos numéricos, fechas, anchos, alturas,
+ajuste de texto, paginación, continuaciones o Unicode. No requiere adaptación
+del contrato en frontend, migración ni dependencia nueva.
+
+Validación: **30 pruebas de reportes aprobadas** (25 existentes y 5 nuevas de
+paleta/contraste/continuaciones), en base temporal de pruebas. Se compararon seis
+ejemplos ficticios Excel/PDF y una ficha PDF extensa con el exportador anterior:
+contenido, estructura Excel, geometría y páginas PDF idénticos salvo colores.
+Revisión visual de ambos reportes, vacíos y continuaciones. Contraste blanco
+sobre rojo principal **4.812433:1**, superior al mínimo AA 4.5:1 para texto normal;
+blanco/rojo oscuro **6.024070:1**. Sin operaciones Git, cambios de despliegue,
+acceso a la base operativa ni publicación/reinicio de servicios.
+
+## Alta integral de motorista y su motocicleta (2026-11-06)
+
+### Un único formulario y una petición
+
+```http
+POST /api/v1/repartidores/
+Authorization: Bearer <token_acceso>
+Content-Type: application/json
+```
+
+```json
+{
+  "empresa_id": "3b0407a3-bc31-4d31-9619-7a3f01ac0b96",
+  "departamento_operacion": "Francisco Morazán",
+  "usuario": {
+    "correo": "motorista.ejemplo@example.test",
+    "nombres": "María",
+    "apellidos": "Rivera",
+    "telefono": "9999-9999",
+    "contrasena_temporal": "TemporalMoto!2026"
+  },
+  "vehiculo": {
+    "placa": "HBA-1234",
+    "marca": "Honda",
+    "modelo": "XR150",
+    "anio": 2026,
+    "notas": "Motocicleta propia del motorista"
+  }
+}
+```
+
+El backend crea **cuenta, rol operativo y perfil** en la misma transacción.
+Si se envía el objeto `vehiculo`, la motocicleta se registra en esa transacción.
+Un error revierte el alta completa. No se requiere crear una motocicleta
+previamente en Vehículos.
+La respuesta **201** devuelve la cuenta en `usuario` y la moto en `vehiculo`.
+Al omitir la moto, devuelve `vehiculo: null`. El perfil conserva el departamento.
+La disponibilidad depende de la jornada y de las reglas operativas del motorista.
+No devuelve contraseña ni hash.
+
+**Cuenta nueva (`usuario`):** correo, nombres y apellidos obligatorios; teléfono
+opcional/null. Con autenticación LOCAL, `contrasena_temporal` obligatoria y
+validada con las reglas existentes. Con JWT corporativo se conserva el uso de
+`identificador_autenticacion_externa` y se rechaza contraseña local. No permite
+enviar rol, alcance, empresa ni sucursal dentro de `usuario`: se derivan del
+registro. Corporate asigna REPARTIDOR_CORPORATIVO/EMPRESA; Network asigna
+REPARTIDOR_RED/GLOBAL. No permite crear roles administrativos desde este flujo.
+
+Si la cuenta ya existe y tiene el rol de motorista vigente, enviar `usuario_id`
+**en lugar de** `usuario`. También se puede omitir `vehiculo` en este flujo.
+La cuenta existente se reutiliza. No combinar `usuario` con `usuario_id`.
+
+**Moto propia (`vehiculo`, opcional):** placa, marca, modelo, año y notas son
+opcionales. Marca y modelo admiten hasta 80 caracteres. El año, si se indica,
+debe estar entre 1900 y 9999. Si hay datos de moto y falta la placa, se guarda
+una motocicleta con `placa: null` y `estado: "INACTIVO"`. Ese estado pertenece
+al inventario y el motorista puede operar con su jornada vigente. Si se envía placa, se normaliza a
+mayúsculas, debe ser única en el despliegue y la moto se crea `ACTIVO`, con el
+mismo alcance del motorista.
+No aceptar `empresa_id`, `tipo`, `estado`, IDs, fechas o capacidad en ese objeto.
+Una placa ya registrada devuelve 400 `vehiculo.placa`: no crea duplicados ni
+reutiliza automáticamente la moto de otra cuenta. Revisión administrativa para
+corregir un duplicado; no sustituir el formulario por un catálogo de selección.
+
+`departamento_operacion` es obligatorio. En Corporate, `empresa_id` superior es
+obligatorio y su empresa determina el país de operación. En Network, omitir
+`empresa_id` y enviar también `pais_operacion_id`. La moto se registra vinculada
+al motorista que la utiliza.
+
+### Permisos y errores
+
+Se exige `repartidor.administrar` para el perfil, `vehiculo.administrar` si se
+registra o edita una moto y, si se crea la cuenta,
+administración de usuarios/asignación de rol en ese alcance según el servicio
+de usuarios. No se amplían permisos ni se omite la jerarquía de roles. Un actor
+que no pueda ejecutar cualquiera de esas partes recibe 403 y todo se revierte.
+
+Errores de datos anidados mantienen el nombre concreto del campo:
+
+```json
+{
+  "vehiculo": {
+    "placa": ["Ya existe un vehículo con esta placa."]
+  }
+}
+```
+
+Correo duplicado: `usuario.correo`; contraseña: `usuario.contrasena_temporal`;
+año: `vehiculo.anio`. Mostrar esos mensajes en el campo correspondiente, sin
+convertirlos en fallos de conexión. Las reglas de cuenta, cobertura, permisos y
+estado operativo siguen siendo las existentes.
+
+### Editar datos de su moto o registrar un reemplazo
+
+```http
+PATCH /api/v1/repartidores/{repartidor_id}/
+```
+
+```json
+{
+  "usuario": {"telefono": "8888-8888"},
+  "vehiculo": {"marca": "Honda", "modelo": "XR150", "anio": 2025},
+  "motivo": "Corrección de datos del motorista y su moto"
+}
+```
+
+Una corrección sin placa nueva —o reenviando la misma placa normalizada—
+actualiza la moto actual y conserva su ID. Campos no enviados permanecen
+intactos; los opcionales admiten null. Un objeto `vehiculo` vacío se ignora al
+guardar otros cambios. Si el perfil carece de moto y solo se envían campos de
+moto vacíos junto con datos personales, se guardan los datos personales.
+
+Una **placa diferente** registra una nueva motocicleta y cambia el vínculo del
+motorista. La anterior permanece con su ID y datos originales; el historial
+operativo guarda los datos e IDs antes/después, actor y motivo. La moto se puede
+corregir o reemplazar con servicios asignados.
+
+Se pueden corregir los datos personales con `usuario` sin enviar `vehiculo`,
+incluidos perfiles sin moto o con moto incompleta. Si el perfil carece de moto,
+se puede iniciar el registro enviando sus datos en `vehiculo`. Agregar la primera
+placa a una moto incompleta conserva su ID y sus datos y la habilita por defecto.
+Un administrador global con los permisos de motoristas y flota puede completar
+el perfil en cualquier empresa Corporate activa. Las operaciones son atómicas,
+incluidos los datos de usuario.
+
+Para un cambio de placa se registran los datos de la moto nueva; no se copian
+automáticamente marca/modelo/año de la anterior. La respuesta **200** incluye
+`vehiculo` actualizado/nuevo, con el formato existente del perfil. El frontend
+reemplaza la fila y recarga el formulario con ese objeto.
+
+### Retirada del flujo independiente e integración administrativa
+
+Desde 2026-11-06, el alta y la edición de la moto se realizan exclusivamente en
+POST/PATCH de motoristas, enviando `vehiculo` anidado. **Ya no se admite
+`vehiculo_id` como entrada**, tampoco junto con `vehiculo`: responde 400. La
+placa puede completarse después. Para cuentas existentes se mantiene
+`usuario_id` como alternativa a `usuario`.
+
+Vehículos queda en modo consulta: GET de listado/detalle conserva sus permisos,
+filtros y JSON. **POST `/api/v1/vehiculos/` y PATCH `/api/v1/vehiculos/{id}/`
+responden 405** para usuarios autenticados. No sustituirlos por otros métodos.
+Usuarios conserva su administración independiente. Los IDs de moto en respuestas,
+el modelo, las relaciones y los registros históricos permanecen intactos.
+
+El PATCH de motoristas admite `vehiculo`, `activo`, `usuario` y `motivo`;
+se debe enviar al menos un campo distinto de `motivo`. `usuario` solo admite
+nombres, apellidos y teléfono, con `usuario.administrar` adicional. No cambia
+correo, roles, empresa, estado de cuenta ni contraseña. El PATCH de usuarios
+conserva la suspensión y sus contingencias. Cobertura y estado operativo siguen
+en `/cobertura/` y `/operacion/`; los cupos siguen en configuración de empresa/red.
+
+Corporate administra perfiles de las empresas activas autorizadas por el
+alcance del administrador. Network requiere alcance global y un perfil de
+flota compartida. La moto hereda el alcance del perfil. Reactivar un motorista
+requiere cuenta activa y rol operativo vigente.
+
+### Estado de la moto y mantenimiento desde el motorista
+
+Solo en **PATCH** se admite además `vehiculo.estado`: ACTIVO, MANTENIMIENTO,
+FUERA_SERVICIO o INACTIVO. Omitirlo conserva el estado vigente, salvo al
+registrar la primera placa. En **POST**, una moto con placa nace ACTIVA y
+una moto sin placa nace INACTIVA. El servidor fija tipo y empresa.
+
+El estado de la moto es un dato de inventario y puede editarse por separado:
+
+```json
+{
+  "vehiculo": {"estado": "MANTENIMIENTO"},
+  "motivo": "Mantenimiento de la motocicleta propia"
+}
+```
+
+Para desactivar el perfil del motorista se exige jornada finalizada y cero
+servicios activos. El historial incluye el estado de la moto, IDs, datos,
+actor y motivo del cambio.
+
+El frontend debe usar un solo formulario, precargar los objetos del GET y
+reemplazar la fila con el perfil completo del PATCH 200. Mostrar errores JSON
+400/409 en el campo correspondiente; 401 conserva la renovación existente y
+403/404 indica permiso/recurso no disponible. No convertirlos en errores de
+conexión. No se modificó web ni Flutter ni se publicaron servicios. Sin modelos,
+migraciones, dependencias, variables, autenticación o permisos nuevos.
+
+Validación de la limpieza (2026-11-06): **1,118 pruebas completas PostgreSQL
+aprobadas, sin omisiones**; 150 pruebas enfocadas en flota, motoristas y
+validaciones también aprobadas en revisión local (cuatro de concurrencia se
+verificaron en PostgreSQL). Incluye 405 en ambas modalidades, rechazo de
+vehiculo_id, mantenimiento/reactivación, reversión atómica y ocupación
+concurrente. `check` correcto y `makemigrations --check --dry-run` sin cambios.
+Solo bases temporales aisladas; sin operaciones Git, escrituras en bases reales,
+publicación ni reinicio de contenedores operativos.

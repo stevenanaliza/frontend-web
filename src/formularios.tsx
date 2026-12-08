@@ -5,7 +5,11 @@ import { api, consulta, parsear } from "./api";
 import { paginaSchema } from "./contratos";
 import { empresaSchema, sucursalSchema } from "./contratos-admin";
 import { useAuth } from "./auth";
-import { empresaDeConsulta, puedeElegirEmpresa } from "./permisos";
+import {
+  empresaDeConsulta,
+  puedeDelegarGlobal,
+  puedeElegirEmpresa,
+} from "./permisos";
 import { useEsperaReintento } from "./useEsperaReintento";
 import { Campo, ErroresFormulario, uuidPattern } from "./admin-comunes";
 import {
@@ -110,10 +114,14 @@ export function Exito({ children }: { children: ReactNode }) {
 export function Password({
   nombre = "contrasena_temporal",
   etiqueta = "Contraseña temporal",
+  autoComplete = "new-password",
+  id,
   error,
 }: {
   nombre?: string;
   etiqueta?: string;
+  autoComplete?: "current-password" | "new-password";
+  id?: string;
   error?: unknown;
 }) {
   const [visible, setVisible] = useState(false);
@@ -121,9 +129,11 @@ export function Password({
     <div className="password-form">
       <Campo
         nombre={nombre}
+        id={id}
         etiqueta={etiqueta}
+        aria-label={etiqueta}
         type={visible ? "text" : "password"}
-        autoComplete="new-password"
+        autoComplete={autoComplete}
         maxLength={128}
         required
         error={error}
@@ -154,6 +164,7 @@ export function SelectorRemoto<T>({
   describir,
   identificar,
   permitido,
+  vacio,
   valorNombre,
   error,
 }: {
@@ -167,6 +178,7 @@ export function SelectorRemoto<T>({
   describir: (item: T) => string;
   identificar?: (item: T) => string;
   permitido?: (item: T) => boolean;
+  vacio?: { titulo: string; texto: string };
   valorNombre?: string;
   error?: unknown;
 }) {
@@ -201,8 +213,11 @@ export function SelectorRemoto<T>({
         <>
           {items.length === 0 ? (
             <Vacio
-              titulo="Sin opciones disponibles"
-              texto="No hay registros en esta página dentro de tu alcance."
+              titulo={vacio?.titulo ?? "Sin opciones disponibles"}
+              texto={
+                vacio?.texto ??
+                "No hay registros en esta página dentro de tu alcance."
+              }
             />
           ) : (
             <div className="opciones-remotas">
@@ -289,12 +304,33 @@ export function EmpresaCampo({
   valor,
   cambiar,
   error,
+  catalogoCorporativo = false,
 }: {
   valor: string;
   cambiar: (id: string) => void;
   error?: unknown;
+  catalogoCorporativo?: boolean;
 }) {
   const { perfil } = useAuth();
+  const [seleccion, setSeleccion] = useState<{ id: string; nombre: string }>();
+  if (catalogoCorporativo)
+    return (
+      <SelectorRemoto
+        ruta="/api/v1/organizaciones/empresas/"
+        schema={empresaSchema}
+        nombre="empresa_id"
+        etiqueta="Empresa activa"
+        valor={valor}
+        valorNombre={seleccion?.id === valor ? seleccion.nombre : undefined}
+        cambiar={(id, empresa) => {
+          setSeleccion(empresa);
+          cambiar(id);
+        }}
+        describir={(empresa) => empresa.nombre}
+        permitido={(empresa) => empresa.estado === "ACTIVO"}
+        error={error}
+      />
+    );
   return (
     <div
       className="empresa-campo"
@@ -349,10 +385,12 @@ export function AlcanceCampos({
   valor,
   cambiar,
   error,
+  catalogoCorporativo = false,
 }: {
   valor: Alcance;
   cambiar: (alcance: Alcance) => void;
   error?: unknown;
+  catalogoCorporativo?: boolean;
 }) {
   const { perfil } = useAuth();
   return (
@@ -372,13 +410,14 @@ export function AlcanceCampos({
         >
           <option value="EMPRESA">Empresa</option>
           <option value="SUCURSAL">Sucursal</option>
-          <option value="GLOBAL">Global</option>
+          {puedeDelegarGlobal(perfil) && <option value="GLOBAL">Global</option>}
         </select>
         <ErrorCampo campo="tipo_alcance" error={error} />
       </label>
       {valor.tipo_alcance !== "GLOBAL" && (
         <EmpresaCampo
           valor={valor.empresa_id}
+          catalogoCorporativo={catalogoCorporativo}
           cambiar={(id) =>
             cambiar({ ...valor, empresa_id: id, sucursal_id: "" })
           }
@@ -396,7 +435,12 @@ export function AlcanceCampos({
             etiqueta="Sucursal del alcance"
             valor={valor.sucursal_id}
             cambiar={(id) => cambiar({ ...valor, sucursal_id: id })}
-            describir={(s) => `${s.codigo} · ${s.nombre}`}
+            describir={(s) =>
+              s.codigo ? `${s.codigo} · ${s.nombre}` : s.nombre
+            }
+            permitido={(s) =>
+              s.empresa_id === valor.empresa_id && s.estado === "ACTIVO"
+            }
             error={error}
           />
         ) : (

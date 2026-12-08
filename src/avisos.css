@@ -1,0 +1,41 @@
+.monitor-avisos {
+  margin: 20px 0;
+}
+.monitor-detalle-avisos > summary {
+  margin: 12px 20px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.monitor-avisos > .ayuda-form,
+.monitor-avisos > [role="status"] {
+  margin: 12px 20px;
+}
+.monitor-lista-avisos {
+  list-style: none;
+  padding: 0 20px;
+  margin: 0;
+}
+.monitor-lista-avisos li {
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.monitor-lista-avisos p {
+  margin: 8px 0;
+}
+.monitor-lista-avisos time {
+  font-size: 13px;
+  color: var(--muted);
+}
+.monitor-acciones-aviso {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+}
+.monitor-lista-avisos .aviso-operativo {
+  border-left: 3px solid var(--warning-fill);
+  padding-left: 12px;
+}

@@ -31,6 +31,7 @@ export async function simularGoogleMaps(page: Page, fallar = false) {
           opciones: Record<string, unknown>,
         ) {
           this.div.dataset.mapaDoble = "true";
+          this.div.dataset.mapaEsquema = String(opciones.colorScheme ?? "");
           this.div.style.cssText =
             "height:100%;position:relative;background:#edf1f6;display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap";
           const aviso = document.createElement("small");

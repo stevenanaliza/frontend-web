@@ -9,7 +9,7 @@ El navegador ejecuta React y consulta directamente el backend Django Corporate m
 En Vercel, configurar para el entorno de producción:
 
 ```dotenv
-VITE_API_URL=https://vitago.onrender.com
+VITE_API_URL=https://vitago-back.interactivecore.app
 VITE_API_PROXY=false
 ```
 
@@ -29,6 +29,14 @@ Seleccionar:
 `vercel.json` declara la compilación, el directorio y la reescritura de las rutas de React a `index.html`. Esto permite recargar rutas como `/mi-cuenta` y `/usuarios`. Las peticiones de datos llevan la URL absoluta de Django y no pasan por esa reescritura.
 
 Las variables `VITE_*` son públicas y se incorporan al JavaScript al compilar. Cambiar la URL requiere volver a desplegar. No colocar claves privadas ni contraseñas en ellas.
+
+## Cambio de origen público · 2026-11-20
+
+El backend Corporate vigente es `https://vitago-back.interactivecore.app`. Se verificó que el dominio responde por HTTPS y que el preflight CORS de inicio de sesión autoriza el origen `https://frontend-web-eight-self.vercel.app`, los métodos requeridos y los encabezados `Authorization` y `Content-Type`.
+
+Las consultas sin credenciales a salud y al inicio de sesión vacío respondieron JSON con estado 400. Esto confirma conectividad y CORS, pero el equipo del backend debe revisar por qué `/api/v1/salud/` ya no devuelve 200. El frontend no modifica ese comportamiento.
+
+Para que el cambio llegue a producción hay que configurar `VITE_API_URL` con el nuevo origen en Vercel y volver a desplegar. Las imágenes Docker existentes conservan la URL incorporada durante su compilación; una nueva publicación requiere reconstruir la imagen y actualizar su etiqueta o digest en Jenkins. Las referencias a Render que aparecen más abajo pertenecen al historial del despliegue anterior.
 
 Eliminar de la configuración del frontend las variables antiguas `VITE_WEB_SESSION`, `VITE_WEB_ORIGIN`, `BACKEND_URL`, `WEB_PUBLIC_ORIGIN`, `WEB_HOST`, `WEB_DEV_HTTP` y `PORT`, si se habían añadido para el servidor de sesiones anterior. No se utilizan ni existe un comando `npm start` para este frontend.
 

@@ -4,6 +4,7 @@ import {
   lista,
   motorista,
   perfil,
+  proximaParada,
   solicitud,
   tokens,
 } from "../fixtures";
@@ -152,6 +153,11 @@ export async function prepararMonitoreo(page: Page, conPermiso = true) {
         tubos_reservados: 3,
         tubos_comprometidos: 6,
         tubos_disponibles: 14,
+        proxima_parada: {
+          ...proximaParada,
+          solicitud_id: primera.id,
+          numero_solicitud: primera.numero,
+        },
       });
     if (url.pathname === `/api/v1/repartidores/${segundaMoto.id}/`)
       return enviar(segundaMoto);

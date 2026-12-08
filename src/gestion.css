@@ -94,6 +94,18 @@
 .subform h3 {
   font-size: 16px;
 }
+.tipo-alta-usuario {
+  max-width: 360px;
+  margin-bottom: 20px;
+}
+.subform.alcance-alta-usuario {
+  border: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.datos-cuenta-alta {
+  margin-top: 24px;
+}
 .subform > .campo-form,
 .empresa-campo,
 .selector-remoto {
@@ -120,7 +132,7 @@
 }
 .seleccion-actual {
   padding: 10px 12px;
-  background: #edf1f7;
+  background: var(--blue-soft);
   border-radius: 6px;
   color: var(--primary);
   font-size: 12px;
@@ -151,7 +163,7 @@
 }
 .opcion-remota.elegida {
   border-color: var(--primary);
-  background: #eef2f8;
+  background: var(--selection-bg);
 }
 .opcion-remota input {
   width: 18px;
@@ -168,7 +180,7 @@
   margin-top: 5px;
 }
 .opcion-remota:has(input:disabled) {
-  background: #fafbfc;
+  background: var(--surface-subtle);
   color: var(--muted);
   cursor: not-allowed;
 }
@@ -220,6 +232,28 @@
   flex-shrink: 0;
   accent-color: var(--primary);
 }
+.cobertura-alta {
+  margin-top: 20px;
+}
+.campo-departamento {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.campo-departamento select {
+  border-radius: 4px;
+  cursor: pointer;
+}
+.campo-departamento select:invalid {
+  color: var(--muted);
+}
+.campo-departamento option {
+  color: var(--ink);
+}
+.formulario-edicion .campo-departamento .ayuda-cobertura {
+  margin: 0;
+}
 .empresa-campo details {
   margin: 12px 0;
   font-size: 13px;
@@ -233,6 +267,71 @@
   font-size: 14px;
   color: var(--ink);
   line-height: 1.6;
+}
+.enlace-exito {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.confirmar-reemplazo-moto {
+  width: min(calc(100% - 32px), 480px);
+  padding: clamp(16px, 4vw, 24px);
+  border-radius: 12px;
+}
+.confirmar-reemplazo-moto h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.confirmar-reemplazo-moto dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--surface-subtle);
+  padding: 12px 14px;
+  border-radius: 8px;
+}
+.confirmar-reemplazo-moto dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.confirmar-reemplazo-moto dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.horario-atencion {
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.horario-atencion legend {
+  padding: 0 8px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.horario-dias {
+  display: grid;
+  gap: 12px;
+}
+.horario-dia {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 300px);
+  align-items: end;
+  gap: 8px 12px;
+}
+.horario-horas:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .horario-dia {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .formulario-edicion .campo-form + .selector-remoto {
   margin-top: 22px;

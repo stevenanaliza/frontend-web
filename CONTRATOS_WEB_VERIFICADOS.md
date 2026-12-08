@@ -6,19 +6,25 @@ Los endpoints de Django siguen `VITAGO_API_FRONTEND.md`. Para completar el JSON 
 
 `GET /api/v1/usuarios/roles-asignables/` devuelve un objeto con `resultados`, sin paginación. Cada rol tiene `codigo`, `nombre`, `descripcion`, `permite_alcance_global`, `permite_alcance_empresa` y `permite_alcance_sucursal`. La interfaz consulta este catálogo para el alcance seleccionado y nunca fija los roles que puede delegar un administrador.
 
-El restablecimiento está comprobado en `VistaRestablecimientoContrasena` y `restablecer_contrasena_usuario`. Usa `POST /api/v1/usuarios/{id}/restablecer-contrasena/` con `contrasena_temporal`, valida la política de Django y revoca las sesiones. Se usa también para la propia cuenta administrativa cuando el backend autoriza esa operación. **No existe en el contrato actual un cambio personal con contraseña anterior ni una recuperación pública por correo**; no se simulan esas funciones.
+El restablecimiento está comprobado en `VistaRestablecimientoContrasena` y `restablecer_contrasena_usuario`. Usa `POST /api/v1/usuarios/{id}/restablecer-contrasena/` con `contrasena_temporal`, valida la política de Django y revoca las sesiones. Con `notificar_por_correo: true`, la web usa `email_sent` para mostrar si SMTP aceptó el aviso. Si falla el aviso, se confirma el cambio de contraseña por separado.
+
+El candado del directorio abre una confirmación con el correo de la cuenta. Para una cuenta activa dentro del alcance administrativo, la web solicita el enlace con `POST /api/v1/autenticacion/recuperar-contrasena/`. El `202` es un acuse genérico y la interfaz indica que el enlace llegará si la cuenta admite recuperación. El usuario elige la nueva contraseña mediante el enlace.
 
 ## Autenticación directa en Django
 
 El cliente único es `src/api.ts`. No existe un adaptador de sesiones del panel, no se crean rutas `/web/sesion` y no hay traducción de cookies a JWT. El navegador consulta el origen `VITE_API_URL`, agrega las rutas oficiales `/api/v1/` y omite las cookies.
 
-| Endpoint de Django                                      | Comportamiento del cliente                                                                   |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `POST /api/v1/autenticacion/iniciar-sesion/`            | Envía `{correo, contrasena}` y valida el par JWT y las expiraciones de la respuesta oficial. |
-| `POST /api/v1/autenticacion/renovar/`                   | Envía `{token_refresco}` sin Bearer y sustituye conjuntamente el access y el refresh token.  |
-| `GET /api/v1/usuarios/mi-perfil/`                       | Recupera perfil y permisos con el Bearer vigente después del acceso y al recargar.           |
-| `POST /api/v1/autenticacion/cerrar-sesion/`             | Envía Bearer, sin cuerpo; ante 204 elimina credenciales y perfil locales.                    |
-| `POST /api/v1/autenticacion/cerrar-todas-las-sesiones/` | Django revoca las sesiones y el panel elimina las credenciales locales tras el éxito.        |
+| Endpoint de Django                                       | Comportamiento del cliente                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/autenticacion/iniciar-sesion/`             | Envía `{correo, contrasena}` y valida el par JWT y las expiraciones de la respuesta oficial.                                                                                          |
+| `POST /api/v1/autenticacion/renovar/`                    | Envía `{token_refresco}` sin Bearer y sustituye conjuntamente el access y el refresh token.                                                                                           |
+| `GET /api/v1/usuarios/mi-perfil/`                        | Recupera perfil y permisos con el Bearer vigente después del acceso y al recargar.                                                                                                    |
+| `POST /api/v1/autenticacion/cerrar-sesion/`              | Envía Bearer, sin cuerpo; ante 204 elimina credenciales y perfil locales.                                                                                                             |
+| `POST /api/v1/autenticacion/cerrar-todas-las-sesiones/`  | Django revoca las sesiones y el panel elimina las credenciales locales tras el éxito.                                                                                                 |
+| `POST /api/v1/autenticacion/cambiar-contrasena/`         | Mi cuenta envía la contraseña actual y la nueva con Bearer. El panel cierra la sesión local tras un `204`.                                                                            |
+| `POST /api/v1/autenticacion/cambiar-contrasena-inicial/` | Ante el `403` de cambio obligatorio, pide la temporal nuevamente y envía correo y ambas claves sin Bearer. Tras el `204`, el usuario vuelve a iniciar sesión con su clave definitiva. |
+| `POST /api/v1/autenticacion/recuperar-contrasena/`       | Envía solo el correo, sin Bearer, y muestra el acuse genérico `202`.                                                                                                                  |
+| `POST /api/v1/autenticacion/confirmar-recuperacion/`     | Envía los datos del enlace y la nueva contraseña sin Bearer. El formulario se muestra después de borrar el fragmento. Tras un `204`, se abre el inicio de sesión.                     |
 
 La clave `vitago:corporate:<origen-backend>:sesion` en `sessionStorage` contiene únicamente los campos validados de `tokensSchema`. No contiene contraseña, perfil ni permisos. `localStorage` no almacena tokens. Si el almacenamiento está bloqueado, se conserva solo en memoria.
 
@@ -31,9 +37,11 @@ El cliente rechaza rutas ajenas y redirecciones. Las imágenes privadas se desca
 Se verificaron por lectura los endpoints de organizaciones, ubicaciones y flota, además de `SerializadorCreacionSolicitud` y `SerializadorArticuloCreacion`. No se modificó Django.
 
 - Las solicitudes nuevas usan `opciones-creacion/`, `tipos-servicio/` y `POST /api/v1/solicitudes/`. Desde 0.44.0 se envían `cantidad_tubos` y `cantidad_frascos`, ambos enteros no negativos y con carga no vacía; no se envía `articulos`. El origen y destino enviados son IDs de ubicación, mientras que `sucursal_id` procede del origen autorizado. Los especiales solo se ofrecen cuando Django los incluye y autoriza; no se envía un destino registrado para ellos.
+- El detalle de una solicitud muestra `diagnostico_asignacion` cuando Django lo devuelve. El resumen del motorista y la ficha de Monitorear muestran `proxima_parada` del detalle administrativo. La distancia en línea recta aparece únicamente si la respuesta incluye un valor.
+- **Por atender → Sin asignar** consulta `GET /api/v1/solicitudes/pendientes-asignacion/` para usuarios con permisos de consulta y asignación. Django pagina, ordena la espera y aplica los filtros de empresa, sucursal y demora. Los avisos `DEMORA_ASIGNACION` y el contador de no leídos se actualizan desde la bandeja de notificaciones.
 - La ubicación manual usa `origen: REGISTRADA_USUARIO`, país de la empresa cuando se puede consultar, tipo del catálogo y coordenadas con seis decimales. Su alta requiere `ubicacion.crear`. La aprobación requiere `ubicacion.aprobar` y llama a la ruta con `ubicacion.id`, no con el ID de la relación. El estado devuelto por Django determina la aprobación efectiva.
-- Las empresas exponen GET de lista y detalle; las sucursales admiten GET y POST; los vehículos admiten GET y POST. No existen POST/PATCH de datos generales de empresa ni PATCH de sucursales o vehículos en las vistas actuales. Desde la ampliación del 5 de noviembre, las ubicaciones sí admiten edición general mediante `PATCH /api/v1/ubicaciones/{ubicacion_id}/`. El permiso `empresa.administrar` por sí solo no añade operaciones distintas; 0.41.0 sí ofrece el subrecurso de límites de motoristas.
-- El registro de motocicletas es accesible desde su módulo y desde el alta de motorista. La capacidad operativa sigue calculándose en Django; no se envía `capacidad_carga_kg`.
+- Las empresas exponen GET de lista y detalle; las sucursales admiten GET y POST. No existen POST/PATCH de datos generales de empresa ni PATCH de sucursales. Las ubicaciones admiten edición general mediante `PATCH /api/v1/ubicaciones/{ubicacion_id}/`. Desde el contrato del 6 de noviembre, Vehículos es solo consulta: su POST/PATCH responde 405 y la creación o edición de la motocicleta usa el objeto `vehiculo` dentro del POST/PATCH de motoristas. El permiso `empresa.administrar` por sí solo no añade operaciones distintas; 0.41.0 sí ofrece el subrecurso de límites de motoristas.
+- La capacidad operativa sigue calculándose en Django; no se envía `capacidad_carga_kg`.
 
 ## Límites compartidos · 0.41.0
 
@@ -47,11 +55,31 @@ Se incorporó el contrato adjunto actualizado el 28 de octubre de 2026. El panel
 
 En esta adaptación del frontend no se aplicaron migraciones, cambios de backend/móvil, modificaciones de entorno ni publicaciones. La entrega posterior del contrato 0.42.0 confirma que el equipo del backend ya aplicó `organizaciones.0003_limites_motoristas_compartidos` externamente y publicó 0.41.0; no se repite esa operación desde esta web.
 
-## Edición de ubicaciones · 2026-11-05
+## Alta y edición de ubicaciones
+
+**Clínicas de referencia** se habilita como modalidad al devolver `CLINICA_REFERENCIA` en `GET /api/v1/solicitudes/opciones-creacion/`. El frontend presenta los orígenes y destinos autorizados de esa respuesta. Envía `origen_id` y `destino_id` de las ubicaciones y `sucursal_id` del origen. Para habilitar una clínica como destino, se registra o reclasifica con el tipo `CLINICA_REFERENCIA` y se aprueba su uso como destino en la misma empresa.
+
+El selector de modalidades usa el catálogo devuelto por Django. Un gerente con alcance de sucursal recibe `ENTRE_SUCURSALES`. Django filtra los destinos aprobados del mismo país y departamento. El formulario selecciona prioridad `NORMAL` por defecto.
+
+**Ubicaciones y sucursales** reúne los directorios y sus formularios en `/ubicaciones`. Cada directorio requiere su permiso de lectura. **Crear ubicación** es la única opción de alta del panel y usa `POST /api/v1/ubicaciones/`. Cuando el tipo del catálogo tiene `codigo=SUCURSAL`, el formulario incluye `sucursal` con el código y correo opcionales, o `{}` si se dejan en blanco. La confirmación usa la sucursal devuelta en el `201`, que admite `codigo: null`. Los demás tipos omiten el bloque. Django conserva el POST anterior de sucursales para clientes que ya lo integraron.
 
 El panel integra `PATCH /api/v1/ubicaciones/{ubicacion_id}/` con el ID interno de la ubicación y `empresa_id` como contexto obligatorio. Envía únicamente los campos modificados, conserva `null` para limpiar los opcionales y valida localmente el horario como objeto JSON. Nombre, tipo, dirección, geografía, coordenadas, teléfono, contacto, horario e instrucciones se administran en un formulario separado de la autorización por empresa.
 
 La autorización continúa usando `PATCH /api/v1/ubicaciones/{ubicacion_id}/autorizacion-empresa/{empresa_id}/`; no mezcla `estado`, `permite_origen` ni `permite_destino` con los datos generales. Ambos formularios se despliegan bajo la fila seleccionada. Corporate conserva el país de su empresa; Network puede proporcionar otro ID de país porque el contrato no publica un catálogo general de países. La autorización definitiva, las ubicaciones compartidas y los alcances permanecen en Django.
+
+## Alta integral de motorista y motocicleta · 2026-11-06
+
+`POST /api/v1/repartidores/` crea la cuenta, su rol operativo y el perfil en una sola operación. El frontend envía `usuario` para una cuenta nueva o `usuario_id` para completar una cuenta activa de motorista. El departamento es obligatorio en ambos casos. Corporate envía `empresa_id` y Django obtiene el país correspondiente. Network envía el país de operación.
+
+Un administrador global de plataforma sin empresa asignada y con permisos de motoristas, flota y consulta de empresas puede elegir una empresa Corporate activa para el alta. El resto del flujo Corporate continúa usando la empresa del perfil.
+
+La motocicleta es opcional. El frontend envía en `vehiculo` los datos ingresados y omite el objeto con la sección vacía. Django admite una moto con `placa: null` y `estado: "INACTIVO"`. La ficha de Motoristas muestra «Placa pendiente». Registrar la primera placa conserva el ID de la moto. La disponibilidad para asignaciones proviene de Django y se calcula con las condiciones operativas del perfil y su jornada.
+
+Para solicitantes Corporate y externos, **Crear usuario** y **Asignar rol** exigen una sucursal activa del alcance autorizado. Envían `tipo_alcance: "SUCURSAL"`, `empresa_id` y `sucursal_id`. El historial sigue mostrando los alcances anteriores.
+
+`PATCH /api/v1/repartidores/{repartidor_id}/` integra los datos personales autorizados, la activación y `vehiculo`. Editar los datos personales de un perfil sin moto o con placa pendiente omite `vehiculo` si no se editó la moto. Cambiar una placa ya registrada crea un reemplazo. El estado de las motos con placa se administra aquí y puede combinarse con la desactivación del perfil. Cobertura, operación y cupos siguen en sus endpoints separados. Los nombres y teléfono solo se ofrecen con `usuario.administrar`; los datos de la moto requieren `vehiculo.administrar`.
+
+El frontend consulta y gestiona la motocicleta mediante `/api/v1/repartidores/`. La ruta web `/vehiculos` lleva a `/motoristas`. Los errores 400/409 anidados (`usuario.correo`, `vehiculo.placa`, `vehiculo.anio`, `vehiculo.estado`) se muestran junto al campo correspondiente y no se transforman en fallos de conexión.
 
 ## Almuerzo administrativo · 0.42.0 · 2026-10-29
 
@@ -73,7 +101,7 @@ Vite ofrece un proxy durante desarrollo. Compose local usa Nginx para reenviar `
 
 - POST de solicitudes: dos conteos explícitos 0..2147483647, al menos uno positivo. Sin formulario ni payload de artículos. La respuesta normal mantiene la asignación decidida por Django.
 - Detalle: `articulos_historicos` de solo lectura, conservando referencia, condición y notas. La lectura antigua `articulos` se acepta como historial durante la transición, nunca como conteos ni entrada de creación.
-- Corrección: PATCH `/solicitudes/{id}/carga/`, permiso `solicitud.asignar`, motivo obligatorio. Después de recoger solo se ofrecen cantidades desconocidas; las conocidas se omiten y se conservan. Las terminales no ofrecen cambios. No se usa la ruta obsoleta de cantidad-tubos.
+- El detalle usa `puede_editar_carga` para mostrar **Editar carga**. Si el campo falta, la vista conserva la regla administrativa anterior. Crear solicitud admite el número de órdenes como entero opcional de 1 a 2147483647. Antes de recoger, se puede corregir de forma independiente con `PATCH /api/v1/solicitudes/{id}/carga/` y el motivo. El historial muestra el cambio y el número queda fuera de los cupos. Después de recoger, la regularización administrativa se limita a los tubos y frascos sin declarar.
 - Disponibles: query de tubos y frascos, incluidos ceros explícitos. No se ofrecen asignaciones con una carga sin registrar. La validación definitiva de cupos, GPS y alcance sigue en Django.
 - Límites: se incorpora `limite_frascos` al mismo GET/PATCH compartido, permisos y alcance EMPRESA/RED existentes. No se agregan límites al perfil individual. Campos nuevos de lectura opcionales por despliegue pendiente, sin valores por defecto.
 - Motoristas, Monitorear y resúmenes: conservan campos de frascos independientes de tubos. Los históricos null y la ausencia de campos se muestran como «No registrado». Los resúmenes muestran conocidos y operaciones sin cantidad por separado.

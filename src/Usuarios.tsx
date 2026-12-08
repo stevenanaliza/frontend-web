@@ -1,17 +1,15 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, Pencil, Check } from "lucide-react";
-import { useAuth } from "./auth";
-import { api, parsear } from "./api";
-import { usuarioSchema, rolesHistorialSchema } from "./contratos-admin";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Cabecera,
-  Campo,
-  ErroresFormulario,
-  Filtros,
-  TablaRemota,
-  usePaginaRemota,
-} from "./admin-comunes";
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+import { ArrowLeft, Pencil, Check, LockKeyhole } from "lucide-react";
+import { useAuth } from "./auth";
+import { api, ApiError, parsear } from "./api";
+import { usuarioSchema, rolesHistorialSchema } from "./contratos-admin";
+import { Cabecera, Campo, ErroresFormulario } from "./admin-comunes";
 import {
   Cargando,
   ErrorCampo,
@@ -25,106 +23,20 @@ import {
 import type { z } from "zod";
 import { AsignarRol, RestablecerContrasena } from "./GestionUsuarios";
 import { Formulario, useOperacion } from "./formularios";
+import {
+  puedeDelegarGlobal,
+  puedeDelegarRol,
+  puedeAdministrarUsuario,
+} from "./permisos";
 
-export function Usuarios() {
-  const { perfil } = useAuth();
-  const listado = usePaginaRemota("/api/v1/usuarios/", usuarioSchema);
-  return (
-    <>
-      <Cabecera
-        titulo="Usuarios y roles"
-        texto="Personas autorizadas y alcance de sus roles vigentes."
-        recargar={listado.recargar}
-        cargando={listado.cargando}
-        accion={
-          perfil?.permisos.includes("usuario.administrar") &&
-          perfil.permisos.includes("rol.asignar") ? (
-            <Link className="boton primario" to="/usuarios/nuevo">
-              Crear usuario
-            </Link>
-          ) : undefined
-        }
-      />
-      <Filtros />
-      <Panel titulo="Usuarios en tu alcance">
-        <TablaRemota consulta={listado} tituloVacio="Sin usuarios visibles">
-          {(items) => (
-            <div
-              className="tabla-scroll"
-              role="region"
-              aria-label="Usuarios"
-              tabIndex={0}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Persona</th>
-                    <th>Correo</th>
-                    <th>Estado</th>
-                    <th>Roles vigentes</th>
-                    <th>Consulta</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((u) => (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>
-                          {u.nombres} {u.apellidos}
-                        </strong>
-                        <small>{u.telefono ?? "Sin teléfono"}</small>
-                      </td>
-                      <td>{u.correo}</td>
-                      <td>
-                        <Etiqueta tono={u.estado === "ACTIVO" ? "verde" : ""}>
-                          {u.estado === "ACTIVO"
-                            ? "Activo"
-                            : u.estado === "SUSPENDIDO"
-                              ? "Suspendido"
-                              : "Inactivo"}
-                        </Etiqueta>
-                      </td>
-                      <td className="celda-texto">
-                        {u.roles.length
-                          ? u.roles.map((r) => (
-                              <span
-                                key={`${r.codigo}:${r.empresa_id}:${r.sucursal_id}`}
-                                className="rol-linea"
-                              >
-                                {r.nombre}
-                                <small>
-                                  Alcance:{" "}
-                                  {r.tipo_alcance.toLocaleLowerCase("es")}
-                                </small>
-                              </span>
-                            ))
-                          : "Sin roles vigentes"}
-                      </td>
-                      <td>
-                        <Link
-                          className="boton secundario"
-                          to={`/usuarios/${u.id}`}
-                        >
-                          Ver usuario
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </TablaRemota>
-      </Panel>
-    </>
-  );
-}
 function EdicionUsuario({
   usuario,
+  enfocarEstado,
   cerrar,
   guardado,
 }: {
   usuario: z.infer<typeof usuarioSchema>;
+  enfocarEstado: boolean;
   cerrar: () => void;
   guardado: () => void;
 }) {
@@ -132,7 +44,14 @@ function EdicionUsuario({
   const [error, setError] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
   const enviando = useRef(false);
+  const formulario = useRef<HTMLFormElement>(null);
   const [estado, setEstado] = useState(usuario.estado);
+  useEffect(() => {
+    const campo = enfocarEstado ? "estado" : "nombres";
+    formulario.current
+      ?.querySelector<HTMLElement>(`[name="${campo}"]`)
+      ?.focus();
+  }, [enfocarEstado]);
   async function guardar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (enviando.current) return;
@@ -166,7 +85,7 @@ function EdicionUsuario({
   }
   return (
     <Panel titulo="Editar usuario" className="formulario-edicion">
-      <form onSubmit={guardar}>
+      <form ref={formulario} onSubmit={guardar}>
         <ErroresFormulario error={error} />
         <div className="form-grid">
           <Campo
@@ -242,9 +161,11 @@ function EdicionUsuario({
 }
 function HistorialRoles({
   id,
+  administra,
   actualizado,
 }: {
   id: string;
+  administra: boolean;
   actualizado: () => void;
 }) {
   const { perfil } = useAuth();
@@ -252,10 +173,6 @@ function HistorialRoles({
     null,
   );
   const operacion = useOperacion();
-  const administra = Boolean(
-    perfil?.permisos.includes("usuario.administrar") &&
-    perfil.permisos.includes("rol.asignar"),
-  );
   const ruta = `/api/v1/usuarios/${encodeURIComponent(id)}/roles/`;
   const roles = useConsulta(
     async (signal) =>
@@ -318,16 +235,22 @@ function HistorialRoles({
                         </td>
                         {administra && (
                           <td>
-                            {r.activo && (
-                              <button
-                                className="boton secundario"
-                                onClick={() =>
-                                  setRevocar({ id: r.id, nombre: r.rol.nombre })
-                                }
-                              >
-                                Revocar {r.rol.nombre}
-                              </button>
-                            )}
+                            {r.activo &&
+                              (r.tipo_alcance !== "GLOBAL" ||
+                                puedeDelegarGlobal(perfil)) &&
+                              puedeDelegarRol(perfil, r.rol.codigo) && (
+                                <button
+                                  className="boton secundario"
+                                  onClick={() =>
+                                    setRevocar({
+                                      id: r.id,
+                                      nombre: r.rol.nombre,
+                                    })
+                                  }
+                                >
+                                  Revocar {r.rol.nombre}
+                                </button>
+                              )}
                           </td>
                         )}
                       </tr>
@@ -379,25 +302,104 @@ function HistorialRoles({
     </Panel>
   );
 }
+
+function EnlaceRecuperacion({
+  correo,
+  cerrar,
+  solicitado,
+}: {
+  correo: string;
+  cerrar: () => void;
+  solicitado: () => void;
+}) {
+  const operacion = useOperacion();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => panel.current?.focus(), []);
+  return (
+    <div className="separacion-panel" ref={panel} tabIndex={-1}>
+      <Formulario
+        titulo="Enviar enlace de recuperación"
+        operacion={operacion}
+        cancelar={cerrar}
+        textoGuardar="Enviar enlace por correo"
+        enviar={async () => {
+          try {
+            await api.solicitarRecuperacion(correo);
+            solicitado();
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 404) {
+              throw new ApiError(404, {
+                detail:
+                  "La recuperación por correo no está disponible en este entorno.",
+              });
+            }
+            throw error;
+          }
+        }}
+      >
+        <p className="contexto-form">
+          Correo de la cuenta <strong>{correo}</strong>
+        </p>
+        <p className="ayuda-form">
+          El usuario podrá elegir una nueva contraseña desde el enlace. El
+          cambio se aplica al guardar la nueva contraseña.
+        </p>
+      </Formulario>
+    </div>
+  );
+}
+
 export function DetalleUsuario() {
   const { id = "" } = useParams();
   const { perfil } = useAuth();
   const ubicacion = useLocation();
-  const [editando, setEditando] = useState(false);
+  const [params, setParams] = useSearchParams();
   const [mensaje, setMensaje] = useState(
     typeof ubicacion.state?.mensaje === "string" ? ubicacion.state.mensaje : "",
   );
-  const [nuevoRol, setNuevoRol] = useState(false),
-    [password, setPassword] = useState(false);
   const ruta = `/api/v1/usuarios/${encodeURIComponent(id)}/`;
   const usuario = useConsulta(
     async (signal) =>
       parsear(usuarioSchema, await api.solicitar(ruta, { signal })),
     ruta,
   );
+  const administra = Boolean(
+    usuario.datos && puedeAdministrarUsuario(perfil, usuario.datos),
+  );
+  const puedeGestionarRoles =
+    administra && perfil?.permisos.includes("rol.asignar") === true;
+  const puedeRecuperar = administra && usuario.datos?.estado === "ACTIVO";
+  const accion = administra ? params.get("accion") : null;
+  const editando = accion === "editar" || accion === "estado";
+  const recuperando = puedeRecuperar && accion === "recuperar";
+  const nuevoRol = puedeGestionarRoles && accion === "roles";
+  const password = accion === "temporal";
+  const accionAbierta = editando || recuperando || nuevoRol || password;
+  const volver = ubicacion.state?.volverUsuarios;
+
+  function cambiarAccion(modo: string) {
+    setMensaje("");
+    setParams(modo ? { accion: modo } : {}, {
+      replace: true,
+      state: ubicacion.state,
+    });
+  }
+  function completar(confirmacion: string, recargar = false) {
+    cambiarAccion("");
+    setMensaje(confirmacion);
+    if (recargar) usuario.recargar();
+  }
+
   return (
     <>
-      <Link to="/usuarios" className="enlace-volver">
+      <Link
+        to={{
+          pathname: "/usuarios",
+          search: typeof volver?.search === "string" ? volver.search : "",
+        }}
+        state={{ buscarUsuario: volver?.buscarUsuario }}
+        className="enlace-volver"
+      >
         <ArrowLeft size={17} aria-hidden="true" />
         Volver a usuarios
       </Link>
@@ -411,18 +413,10 @@ export function DetalleUsuario() {
         recargar={usuario.recargar}
         cargando={usuario.cargando}
         accion={
-          usuario.datos &&
-          perfil?.permisos.includes("usuario.administrar") &&
-          !editando ? (
+          administra && !accionAbierta ? (
             <button
               className="boton primario"
-              onClick={() => {
-                setEditando(true);
-                setMensaje("");
-                requestAnimationFrame(() =>
-                  document.getElementById("nombres")?.focus(),
-                );
-              }}
+              onClick={() => cambiarAccion("editar")}
             >
               <Pencil size={16} aria-hidden="true" />
               Editar usuario
@@ -445,13 +439,13 @@ export function DetalleUsuario() {
           <>
             {editando ? (
               <EdicionUsuario
+                key={usuario.datos.id}
                 usuario={usuario.datos}
-                cerrar={() => setEditando(false)}
-                guardado={() => {
-                  setEditando(false);
-                  setMensaje("Cambios del usuario guardados.");
-                  usuario.recargar();
-                }}
+                enfocarEstado={accion === "estado"}
+                cerrar={() => cambiarAccion("")}
+                guardado={() =>
+                  completar("Cambios del usuario guardados.", true)
+                }
               />
             ) : (
               <Panel titulo="Datos del usuario">
@@ -481,35 +475,51 @@ export function DetalleUsuario() {
                 </dl>
               </Panel>
             )}
-            {perfil?.permisos.includes("usuario.administrar") && (
+            {administra && !accionAbierta && (
               <div className="acciones separacion-panel">
+                {puedeRecuperar && (
+                  <button
+                    className="boton secundario"
+                    onClick={() => cambiarAccion("recuperar")}
+                  >
+                    <LockKeyhole size={16} aria-hidden="true" />
+                    Enviar enlace de recuperación
+                  </button>
+                )}
                 <button
                   className="boton secundario"
-                  onClick={() => setPassword(!password)}
+                  onClick={() => cambiarAccion("temporal")}
                 >
                   Restablecer contraseña
                 </button>
-                {perfil.permisos.includes("rol.asignar") && (
+                {puedeGestionarRoles && (
                   <button
                     className="boton secundario"
-                    onClick={() => setNuevoRol(!nuevoRol)}
+                    onClick={() => cambiarAccion("roles")}
                   >
                     Asignar rol
                   </button>
                 )}
               </div>
             )}
+            {recuperando && (
+              <EnlaceRecuperacion
+                key={id}
+                correo={usuario.datos.correo}
+                cerrar={() => cambiarAccion("")}
+                solicitado={() =>
+                  completar(
+                    "Solicitud de recuperación recibida. Si la cuenta permite recuperación, el enlace llegará al correo del usuario.",
+                  )
+                }
+              />
+            )}
             {password && (
               <RestablecerContrasena
                 usuarioId={id}
                 nombre={`${usuario.datos.nombres} ${usuario.datos.apellidos}`}
-                cerrar={() => setPassword(false)}
-                guardado={() => {
-                  setPassword(false);
-                  setMensaje(
-                    "Contraseña restablecida. Las sesiones anteriores fueron revocadas.",
-                  );
-                }}
+                cerrar={() => cambiarAccion("")}
+                guardado={completar}
               />
             )}
             {nuevoRol && (
@@ -517,16 +527,13 @@ export function DetalleUsuario() {
                 usuarioId={id}
                 empresaId={usuario.datos.empresa_id}
                 sucursalId={usuario.datos.sucursal_id}
-                cerrar={() => setNuevoRol(false)}
-                guardado={() => {
-                  setNuevoRol(false);
-                  setMensaje("Rol asignado.");
-                  usuario.recargar();
-                }}
+                cerrar={() => cambiarAccion("")}
+                guardado={() => completar("Rol asignado.", true)}
               />
             )}
             <HistorialRoles
               id={id}
+              administra={puedeGestionarRoles}
               actualizado={() => {
                 setMensaje("Rol revocado.");
                 usuario.recargar();

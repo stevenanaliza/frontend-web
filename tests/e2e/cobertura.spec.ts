@@ -42,6 +42,7 @@ async function preparar(
   };
   const cuenta = {
     ...perfil,
+    permisos: [...perfil.permisos, "vehiculo.administrar"],
     empresa: red ? null : perfil.empresa,
     roles: perfil.roles.map((r) => ({
       ...r,
@@ -62,6 +63,15 @@ async function preparar(
         empresa_id: red ? null : perfil.empresa.id,
       },
     ],
+  };
+  const moto = {
+    ...motorista.vehiculo,
+    empresa_id: red ? null : perfil.empresa.id,
+    estado: "ACTIVO",
+    tipo: "MOTOCICLETA",
+    marca: null,
+    modelo: null,
+    anio: null,
   };
   const pagina = (items: unknown[]) => ({
     ...vacio,
@@ -154,8 +164,9 @@ async function preparar(
           delete dto[k];
       return json(pagina([dto]));
     }
-    if (ruta === "/api/v1/usuarios/") return json(pagina([u]));
-    if (ruta === "/api/v1/vehiculos/") return json(vacio);
+    if (ruta === "/api/v1/repartidores/cuentas-elegibles/")
+      return json(pagina([u]));
+    if (ruta === "/api/v1/vehiculos/") return json(pagina([moto]));
     if (ruta === `/api/v1/solicitudes/${solicitud.id}/`) return json(detalle());
     if (ruta.endsWith("/evidencias/")) return json(vacio);
     if (ruta === "/api/v1/repartidores/disponibles/")
@@ -234,8 +245,9 @@ test("Corporate guarda solo departamento/motivo, muestra la respuesta normalizad
   const form = await editar(page);
   await expect(form.getByLabel("País de operación (ID)")).toHaveCount(0);
   await form
-    .getByLabel("Departamento de operación", { exact: true })
-    .fill("Cortes");
+    .getByRole("combobox", { name: "Departamento de operación", exact: true })
+    .selectOption({ label: "Otro departamento…" });
+  await form.getByLabel("Nombre del departamento").fill("Cortes");
   await form
     .getByLabel("Motivo del cambio de cobertura")
     .fill("Cobertura acordada");
@@ -268,13 +280,14 @@ test("400 de servicios activos conserva departamento y motivo sin repetir el PAT
   const form = await editar(page);
   await form
     .getByLabel("Departamento de operación", { exact: true })
-    .fill("Atlántida");
+    .selectOption({ label: "Otro departamento…" });
+  await form.getByLabel("Nombre del departamento").fill("Atlántida");
   await form
     .getByLabel("Motivo del cambio de cobertura")
     .fill("Cobertura nueva");
   await form.getByRole("button", { name: "Guardar cobertura" }).click();
   await expect(form.getByRole("alert")).toContainText("servicios activos");
-  await expect(form.getByLabel("Departamento de operación")).toHaveValue(
+  await expect(form.getByLabel("Nombre del departamento")).toHaveValue(
     "Atlántida",
   );
   await expect(form.getByLabel("Motivo del cambio de cobertura")).toHaveValue(
@@ -309,7 +322,7 @@ test("Network global omite empresa y exige país explícito al guardar", async (
   await form.getByLabel("País de operación (ID)").fill(pais);
   await form
     .getByLabel("Departamento de operación", { exact: true })
-    .fill("Cortés");
+    .selectOption({ label: "Cortés" });
   await form
     .getByLabel("Motivo del cambio de cobertura")
     .fill("Territorio de la red");
@@ -350,7 +363,8 @@ test("catálogo vacío permite departamento manual y un 403 no pierde el formula
   await expect(form).toContainText("Sin departamentos sugeridos");
   await form
     .getByLabel("Departamento de operación", { exact: true })
-    .fill("Atlántida");
+    .selectOption({ label: "Otro departamento…" });
+  await form.getByLabel("Nombre del departamento").fill("Atlántida");
   await form
     .getByLabel("Motivo del cambio de cobertura")
     .fill("Origen autorizado");
@@ -358,7 +372,7 @@ test("catálogo vacío permite departamento manual y un 403 no pierde el formula
   await expect(form.getByRole("alert")).toContainText(
     "Cobertura no autorizada",
   );
-  await expect(form.getByLabel("Departamento de operación")).toHaveValue(
+  await expect(form.getByLabel("Nombre del departamento")).toHaveValue(
     "Atlántida",
   );
   expect(consultas.filter((c) => c.metodo === "PATCH")).toHaveLength(1);
@@ -367,24 +381,40 @@ test("alta Corporate con cobertura obtiene el país de la empresa", async ({
   page,
 }) => {
   const { consultas } = await preparar(page);
-  await page
-    .getByRole("button", { name: "Crear motorista", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Crear perfil de motorista" });
+  await page.goto("/usuarios/nuevo");
+  const form = page.getByRole("region", {
+    name: "Datos de la cuenta",
+    exact: true,
+  });
   await form
-    .getByRole("group", { name: "Usuario motorista", exact: true })
+    .getByRole("group", {
+      name: "Cuenta existente con rol de motorista",
+      exact: true,
+    })
     .getByRole("radio")
     .check();
+  await form.getByLabel("Placa").fill("HBA-CORP-01");
+  const departamento = form.getByRole("combobox", {
+    name: "Departamento de operación (obligatorio)",
+    exact: true,
+  });
+  await expect(departamento).toBeVisible();
+  await expect(departamento).toHaveAttribute("required", "");
+  for (const ancho of [1440, 375]) {
+    await page.setViewportSize({ width: ancho, height: 900 });
+    expect((await departamento.boundingBox())?.height).toBeGreaterThanOrEqual(
+      44,
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(ancho);
+  }
+  await expect(
+    departamento.getByRole("option", { name: "Cortés", exact: true }),
+  ).toHaveCount(1);
+  await departamento.selectOption({ label: "Cortés" });
   await form
-    .getByRole("checkbox", {
-      name: "Configurar departamento de operación ahora",
-    })
-    .check();
-  await form
-    .getByLabel("Departamento de operación", { exact: true })
-    .fill("Cortés");
-  await form
-    .getByRole("button", { name: "Crear motorista", exact: true })
+    .getByRole("button", { name: "Completar perfil", exact: true })
     .click();
   await expect(
     page.getByRole("status").filter({ hasText: "Perfil de motorista creado" }),
@@ -393,58 +423,75 @@ test("alta Corporate con cobertura obtiene el país de la empresa", async ({
     (c) => c.metodo === "POST" && c.url.pathname === "/api/v1/repartidores/",
   )!;
   expect(op.cuerpo.empresa_id).toBe(perfil.empresa.id);
+  expect(op.cuerpo.vehiculo).toMatchObject({ placa: "HBA-CORP-01" });
+  expect(op.cuerpo).not.toHaveProperty("vehiculo_id");
   expect(op.cuerpo.departamento_operacion).toBe("Cortés");
   expect(op.cuerpo).not.toHaveProperty("pais_operacion_id");
 });
-test("alta Network puede preparar perfil pendiente sin inventar país ni departamento", async ({
+test("alta Network pide país y departamento antes de completar el perfil", async ({
   page,
 }) => {
   const { consultas } = await preparar(page, { red: true });
-  await page
-    .getByRole("button", { name: "Crear motorista", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Crear perfil de motorista" });
-  await expect(form).toContainText("departamento pendiente");
+  await page.goto("/usuarios/nuevo");
+  const form = page.getByRole("region", {
+    name: "Datos de la cuenta",
+    exact: true,
+  });
+  const paisOperacion = form.getByLabel("País de operación (ID)");
+  const departamento = form.getByLabel(
+    "Departamento de operación (obligatorio)",
+    {
+      exact: true,
+    },
+  );
+  await expect(paisOperacion).toHaveAttribute("required", "");
+  await expect(departamento).toHaveAttribute("required", "");
   await form
-    .getByRole("group", { name: "Usuario motorista", exact: true })
+    .getByRole("group", {
+      name: "Cuenta existente con rol de motorista",
+      exact: true,
+    })
     .getByRole("radio")
     .check();
+  await form.getByLabel("Placa").fill("HBA-RED-01");
   await form
-    .getByRole("button", { name: "Crear motorista", exact: true })
+    .getByRole("button", { name: "Completar perfil", exact: true })
     .click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Perfil de motorista creado" }),
-  ).toBeVisible();
-  const op = consultas.find(
-    (c) => c.metodo === "POST" && c.url.pathname === "/api/v1/repartidores/",
-  )!;
-  expect(op.cuerpo).not.toHaveProperty("empresa_id");
-  expect(op.cuerpo).not.toHaveProperty("pais_operacion_id");
-  expect(op.cuerpo).not.toHaveProperty("departamento_operacion");
+  await expect(paisOperacion).toBeFocused();
+  await paisOperacion.fill(pais);
+  await form
+    .getByRole("button", { name: "Completar perfil", exact: true })
+    .click();
+  await expect(departamento).toBeFocused();
+  expect(
+    consultas.some(
+      (c) => c.metodo === "POST" && c.url.pathname === "/api/v1/repartidores/",
+    ),
+  ).toBe(false);
 });
 test("alta Network configurada envía país y departamento sin empresa", async ({
   page,
 }) => {
   const { consultas } = await preparar(page, { red: true });
-  await page
-    .getByRole("button", { name: "Crear motorista", exact: true })
-    .click();
-  const form = page.getByRole("region", { name: "Crear perfil de motorista" });
+  await page.goto("/usuarios/nuevo");
+  const form = page.getByRole("region", {
+    name: "Datos de la cuenta",
+    exact: true,
+  });
   await form
-    .getByRole("group", { name: "Usuario motorista", exact: true })
+    .getByRole("group", {
+      name: "Cuenta existente con rol de motorista",
+      exact: true,
+    })
     .getByRole("radio")
     .check();
-  await form
-    .getByRole("checkbox", {
-      name: "Configurar departamento de operación ahora",
-    })
-    .check();
+  await form.getByLabel("Placa").fill("HBA-RED-02");
   await form.getByLabel("País de operación (ID)").fill(pais);
   await form
-    .getByLabel("Departamento de operación", { exact: true })
-    .fill("Cortés");
+    .getByLabel("Departamento de operación (obligatorio)", { exact: true })
+    .selectOption({ label: "Cortés" });
   await form
-    .getByRole("button", { name: "Crear motorista", exact: true })
+    .getByRole("button", { name: "Completar perfil", exact: true })
     .click();
   await expect(
     page.getByRole("status").filter({ hasText: "Perfil de motorista creado" }),
@@ -453,10 +500,16 @@ test("alta Network configurada envía país y departamento sin empresa", async (
     (c) => c.metodo === "POST" && c.url.pathname === "/api/v1/repartidores/",
   )!;
   expect(op.cuerpo).toMatchObject({
+    vehiculo: { placa: "HBA-RED-02" },
     pais_operacion_id: pais,
     departamento_operacion: "Cortés",
   });
   expect(op.cuerpo).not.toHaveProperty("empresa_id");
+  expect(
+    consultas
+      .find((c) => c.url.pathname.endsWith("/cuentas-elegibles/"))
+      ?.url.searchParams.has("empresa_id"),
+  ).toBe(false);
 });
 for (const status of [200, 403, 404]) {
   test(`candidatos ${status} sin resultados no consultan una flota alternativa`, async ({
@@ -574,7 +627,7 @@ test("una respuesta de cobertura de otro motorista no se presenta como guardada"
   const form = await editar(page);
   await form
     .getByLabel("Departamento de operación", { exact: true })
-    .fill("Cortés");
+    .selectOption({ label: "Cortés" });
   await form
     .getByLabel("Motivo del cambio de cobertura")
     .fill("Territorio aprobado");

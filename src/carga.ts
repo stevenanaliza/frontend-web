@@ -2,6 +2,16 @@ import { z } from "zod";
 import { ApiError } from "./errores";
 
 export const cantidadSchema = z.number().int().min(0).max(2147483647);
+export const ordenesSchema = cantidadSchema.min(1);
+export function leerOrdenes(valor: FormDataEntryValue | null) {
+  if (valor == null || valor === "") return undefined;
+  const resultado = ordenesSchema.safeParse(Number(valor));
+  if (!resultado.success)
+    throw new ApiError(400, {
+      cantidad_ordenes: ["Introduce un entero entre 1 y 2147483647."],
+    });
+  return resultado.data;
+}
 const contador = z.number().int().nonnegative();
 // La ausencia durante el despliegue y el null histórico nunca significan cero.
 export const cargaFrascosSchema = z.object({
@@ -40,3 +50,5 @@ export const cantidad = (valor: number | null | undefined) =>
   valor == null
     ? "No registrado"
     : new Intl.NumberFormat("es-HN").format(valor);
+export const numeroOrdenes = (valor: number | null | undefined) =>
+  valor == null ? "Sin registrar" : cantidad(valor);

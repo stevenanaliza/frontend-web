@@ -79,6 +79,7 @@ function ContenidoMapa(props: Props) {
   return (
     <Map
       mapId={import.meta.env.VITE_GOOGLE_MAPS_MAP_ID?.trim() || "DEMO_MAP_ID"}
+      colorScheme="FOLLOW_SYSTEM"
       defaultCenter={
         primero
           ? { lat: primero.latitud, lng: primero.longitud }

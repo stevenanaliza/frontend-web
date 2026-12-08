@@ -1,4 +1,7 @@
 import { CargaFrascos, ResumenFrascos } from "./CargaFrascos";
+import { CuposMotorista } from "./CuposMotorista";
+import { ProximaParada } from "./ProximaParada";
+import { motoristaSchema } from "./contratos-admin";
 import {
   Link,
   useLocation,
@@ -191,10 +194,7 @@ function CargaActual({ resumen }: { resumen: Resumen }) {
           </span>
         </div>
       </div>
-      <div className="carga-cantidad">
-        <strong>{numero(carga.tubos_comprometidos)}</strong>
-        <span>/ {numero(carga.limite_tubos)} tubos comprometidos</span>
-      </div>
+      <CuposMotorista carga={carga} />
       {carga.solicitudes_sin_cantidad_tubos > 0 ? (
         <div className="aviso compacto">
           <strong>Carga parcial</strong>
@@ -386,6 +386,12 @@ export function DetalleMotorista() {
       parsear(resumenSchema, await api.solicitar(ruta, { signal })),
     ruta,
   );
+  const rutaPerfil = `/api/v1/repartidores/${encodeURIComponent(id)}/`;
+  const ficha = useConsulta(
+    async (signal) =>
+      parsear(motoristaSchema, await api.solicitar(rutaPerfil, { signal })),
+    rutaPerfil,
+  );
   const volver =
     typeof location.state?.volver === "string" ? location.state.volver : "";
   return (
@@ -409,13 +415,19 @@ export function DetalleMotorista() {
         </div>
         <button
           className="boton secundario"
-          disabled={cargando}
-          onClick={recargar}
+          disabled={cargando || ficha.cargando}
+          onClick={() => {
+            recargar();
+            ficha.recargar();
+          }}
         >
           <RefreshCw size={17} aria-hidden="true" />
           Actualizar resumen
         </button>
       </div>
+      {ficha.datos?.proxima_parada && (
+        <ProximaParada parada={ficha.datos.proxima_parada} />
+      )}
       <div className="detalle-fecha panel">
         <CalendarDays size={19} aria-hidden="true" />
         <label htmlFor="fecha_operativa">Fecha operativa</label>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { evidencia, perfil, solicitud, tokens } from "../fixtures";
+import { evidencia, motorista, perfil, solicitud, tokens } from "../fixtures";
 
 const disponible = {
   ...evidencia,
@@ -10,9 +10,32 @@ const disponible = {
 };
 async function preparar(
   page: Page,
-  { status = 200, varias = false, paginar = false } = {},
+  { status = 200, varias = false, paginar = false, diario = false } = {},
 ) {
   const consultas: string[] = [];
+  const ordenesDiarias = diario
+    ? [
+        ...Array.from({ length: 12 }, (_, indice) => ({
+          ...solicitud,
+          id: `orden-dia-${indice + 1}`,
+          numero: `SOL-DIA-${String(indice + 1).padStart(2, "0")}`,
+          creado_en: `2026-11-26T04:${59 - indice}:00Z`,
+          repartidor_asignado_id: indice % 2 ? motorista.id : null,
+        })),
+        ...Array.from({ length: 400 }, (_, indice) => ({
+          ...solicitud,
+          id: `orden-ayer-${indice + 1}`,
+          numero: `SOL-AYER-${indice + 1}`,
+          creado_en: "2026-11-25T04:55:00Z",
+        })),
+        {
+          ...solicitud,
+          id: "orden-historica",
+          numero: "SOL-HISTORICA",
+          creado_en: "2026-11-24T04:55:00Z",
+        },
+      ]
+    : [];
   await page.route("https://fonts.googleapis.com/**", (r) =>
     r.fulfill({ status: 200, contentType: "text/css", body: "" }),
   );
@@ -36,7 +59,37 @@ async function preparar(
       });
     if (ruta.endsWith("iniciar-sesion/")) return json(tokens);
     if (ruta.endsWith("mi-perfil/"))
-      return json({ ...perfil, permisos: ["solicitud.ver", "evidencia.ver"] });
+      return json({
+        ...perfil,
+        permisos: [
+          "solicitud.ver",
+          "evidencia.ver",
+          ...(diario ? ["repartidor.ver"] : []),
+        ],
+      });
+    if (diario && ruta === "/api/v1/solicitudes/") {
+      const pagina = Number(url.searchParams.get("pagina") ?? 1);
+      const tamano = Number(url.searchParams.get("tamano_pagina") ?? 20);
+      return json({
+        conteo: ordenesDiarias.length,
+        pagina_siguiente:
+          pagina * tamano < ordenesDiarias.length
+            ? `?pagina=${pagina + 1}`
+            : null,
+        pagina_anterior: pagina > 1 ? `?pagina=${pagina - 1}` : null,
+        resultados: ordenesDiarias.slice(
+          (pagina - 1) * tamano,
+          pagina * tamano,
+        ),
+      });
+    }
+    if (diario && ruta === "/api/v1/repartidores/")
+      return json({
+        conteo: 1,
+        pagina_siguiente: null,
+        pagina_anterior: null,
+        resultados: [motorista],
+      });
     if (ruta.endsWith("/solicitudes/agrupaciones/"))
       return json({
         conteo: 0,
@@ -123,12 +176,110 @@ async function preparar(
   await expect(
     page.getByRole("heading", { name: "Solicitudes", exact: true }),
   ).toBeVisible();
+  if (diario) return consultas;
   await page.goto(`/solicitudes/${solicitud.id}`);
   await expect(
     page.getByRole("region", { name: "Evidencias registradas" }),
   ).toBeVisible();
   return consultas;
 }
+
+test("abre las órdenes de hoy por páginas de diez y filtra por número, motorista y fecha", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-11-26T05:30:00Z"));
+  await preparar(page, { diario: true });
+  const llamadas: URL[] = [];
+  page.on("request", (peticion) => llamadas.push(new URL(peticion.url())));
+  await page.goto("/evidencias");
+  const dia = page.getByLabel("Fecha de la orden");
+  const numero = page.getByLabel("Número de orden");
+  const tabla = page.getByRole("region", { name: "Tabla de órdenes del día" });
+  const filas = tabla.locator("tbody > tr");
+  const buscar = page.getByRole("button", { name: "Buscar", exact: true });
+  await expect(dia).toHaveValue("2026-11-25");
+  await expect(filas).toHaveCount(10);
+  await expect(filas.first()).toContainText("SOL-DIA-01");
+  await expect(filas.last()).toContainText("SOL-DIA-10");
+  await expect(filas.last()).toContainText("1 evidencia");
+  await expect(filas.last()).toContainText("Foto de recolección");
+  expect(
+    llamadas.filter(
+      (url) =>
+        url.pathname.endsWith("/evidencias/") &&
+        url.searchParams.get("tamano_pagina") === "1",
+    ),
+  ).toHaveLength(10);
+  expect(llamadas.some((url) => url.pathname.endsWith("/archivo/"))).toBe(
+    false,
+  );
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(
+    await tabla.evaluate(
+      (elemento) => elemento.scrollWidth <= elemento.clientWidth,
+    ),
+  ).toBe(true);
+  await expect(filas.first()).toContainText("Imagen disponible");
+
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
+  await expect(filas).toHaveCount(2);
+  await expect(filas.last()).toContainText("SOL-DIA-12");
+  await numero.fill("dia-03");
+  await buscar.click();
+  await expect(filas).toHaveCount(1);
+  await expect(filas.first()).toContainText("SOL-DIA-03");
+  await tabla
+    .getByRole("button", { name: "Ver evidencias de SOL-DIA-03" })
+    .click();
+  await expect(
+    tabla.getByRole("region", { name: "Evidencias registradas" }),
+  ).toBeVisible();
+  expect(
+    llamadas.some(
+      (url) =>
+        url.pathname.endsWith("/orden-dia-3/evidencias/") &&
+        url.searchParams.get("tamano_pagina") === "10",
+    ),
+  ).toBe(true);
+
+  await numero.fill("");
+  await buscar.click();
+  await page.getByRole("button", { name: "Filtrar por motorista" }).click();
+  await page
+    .getByRole("group", { name: "Motorista asignado" })
+    .getByRole("radio")
+    .click();
+  await expect(filas).toHaveCount(6);
+  await expect(filas.first()).toContainText("SOL-DIA-02");
+  await expect(filas.last()).toContainText("SOL-DIA-12");
+
+  await page
+    .getByRole("button", { name: "Quitar filtro de motorista" })
+    .click();
+  const desde = llamadas.length;
+  await dia.fill("2026-11-23");
+  await buscar.click();
+  await expect(filas).toHaveCount(1);
+  await expect(tabla).toContainText("SOL-HISTORICA");
+  const paginas = llamadas
+    .slice(desde)
+    .filter((url) => url.pathname === "/api/v1/solicitudes/");
+  expect(paginas.map((url) => url.searchParams.get("pagina"))).toEqual([
+    "1",
+    "3",
+    "4",
+    "5",
+  ]);
+  expect(
+    paginas.every(
+      (url) => url.searchParams.get("empresa_id") === perfil.empresa.id,
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+});
 
 test("la disponibilidad la decide el servidor, aunque el reloj local esté adelantado", async ({
   page,
@@ -241,9 +392,20 @@ test("la retención y los metadatos se consultan en móvil, tableta y escritorio
   mkdirSync("artifacts/retencion", { recursive: true });
   for (const width of [320, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(
-      page.getByRole("region", { name: "Evidencias registradas" }),
-    ).toContainText("Imagen eliminada por retención");
+    const tabla = page.getByRole("region", { name: "Evidencias registradas" });
+    await expect(tabla).toContainText("Imagen eliminada por retención");
+    if (width === 320) {
+      expect(
+        await tabla.evaluate(
+          (elemento) => elemento.scrollWidth <= elemento.clientWidth,
+        ),
+      ).toBe(true);
+      const fila = tabla
+        .getByRole("row")
+        .filter({ has: page.getByRole("button", { name: "Ver imagen" }) })
+        .first();
+      await expect(fila.locator("time")).toBeVisible();
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

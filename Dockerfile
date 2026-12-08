@@ -27,7 +27,7 @@ CMD ["npm", "test"]
 
 FROM fuentes AS compilacion
 # VITE_* son configuración pública incorporada al navegador, nunca secretos.
-ARG VITE_API_URL
+ARG VITE_API_URL=https://vitago-back.interactivecore.app
 ARG VITE_API_PROXY="false"
 ARG VITE_GOOGLE_MAPS_API_KEY=""
 ARG VITE_GOOGLE_MAPS_MAP_ID=""

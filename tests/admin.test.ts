@@ -22,7 +22,11 @@ import {
   perfil,
   tokens,
 } from "./fixtures";
-import { puedeEntrar, rutaInicial } from "../src/permisos";
+import {
+  puedeEntrar,
+  puedeEntrarAdministracion,
+  rutaInicial,
+} from "../src/permisos";
 import { estadoImagen } from "../src/evidencias";
 
 describe("Contratos administrativos y archivos privados", () => {
@@ -121,26 +125,35 @@ describe("Contratos administrativos y archivos privados", () => {
         evidenciaSchema.safeParse({ ...evidencia, imagen_expira_en }).success,
       ).toBe(false);
   });
-  it("los permisos de catálogos operativos no conceden acceso al panel administrativo", () => {
-    expect(
-      puedeEntrar({
-        ...perfil,
-        permisos: [
-          "empresa.ver",
-          "sucursal.ver",
-          "ubicacion.ver",
-          "vehiculo.ver",
-          "solicitud.crear",
-          "solicitud.ver_propias",
-        ],
-      }),
-    ).toBe(false);
-    expect(
-      puedeEntrar({
-        ...perfil,
-        permisos: ["ubicacion.aprobar", "ubicacion.ver"],
-      }),
-    ).toBe(true);
+  it("distingue acceso por catálogos, Mis solicitudes y Administración", () => {
+    const conCatalogos = {
+      ...perfil,
+      permisos: [
+        "empresa.ver",
+        "sucursal.ver",
+        "ubicacion.ver",
+        "vehiculo.ver",
+      ],
+    };
+    const solicitante = {
+      ...conCatalogos,
+      permisos: [
+        ...conCatalogos.permisos,
+        "solicitud.crear",
+        "solicitud.ver_propias",
+      ],
+    };
+    const conAprobacion = {
+      ...perfil,
+      permisos: ["ubicacion.aprobar", "ubicacion.ver"],
+    };
+
+    expect(puedeEntrar(conCatalogos)).toBe(false);
+    expect(puedeEntrar(solicitante)).toBe(true);
+    expect(rutaInicial(solicitante)).toBe("/mis-solicitudes");
+    expect(puedeEntrarAdministracion(solicitante)).toBe(false);
+    expect(puedeEntrar(conAprobacion)).toBe(true);
+    expect(puedeEntrarAdministracion(conAprobacion)).toBe(true);
   });
   it("rechaza HTML o SVG como archivo de evidencia", async () => {
     const fetcher = vi

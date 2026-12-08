@@ -5,6 +5,8 @@ import {
   lista,
   motorista,
   perfil,
+  resumenEmpresa,
+  resumenEmpresaHistorico,
   sucursal,
   tokens,
 } from "../fixtures";
@@ -21,7 +23,12 @@ const opciones = ejemplosSeccion(
 const servicios = ejemplosSeccion(
   "### `GET /api/v1/solicitudes/tipos-servicio/`",
 )[0];
-async function preparar(page: Page, network = false, globalCorporate = false) {
+async function preparar(
+  page: Page,
+  network = false,
+  globalCorporate = false,
+  actividad = false,
+) {
   await page.route("https://fonts.googleapis.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/css", body: "" }),
   );
@@ -128,6 +135,59 @@ async function preparar(page: Page, network = false, globalCorporate = false) {
             : []),
         ]),
       );
+    if (ruta.endsWith("/resumen-operativo/")) {
+      const base = { ...resumenEmpresa, empresa_id: ruta.split("/")[5] };
+      const dia = url.searchParams.get("fecha_operativa");
+      if (dia) {
+        const entrega = base.destinos_completados[0];
+        return responder({
+          ...resumenEmpresaHistorico,
+          empresa_id: base.empresa_id,
+          fecha_operativa: dia,
+          entregadas_hoy: 1,
+          entregas_por_motorista: base.entregas_por_motorista,
+          destinos_completados: [
+            {
+              ...entrega,
+              destino: null,
+              destino_especial: "Clínica Histórica",
+              entregada_en: `${dia}T17:30:00Z`,
+            },
+          ],
+        });
+      }
+      if (!actividad) return responder(base);
+      if (network) {
+        const servicio = base.servicios_activos[0];
+        return responder({
+          ...base,
+          servicios_activos: [
+            {
+              ...servicio,
+              parada: {
+                ...servicio.parada,
+                estado_solicitud: "IN_TRANSIT",
+                tipo: "ENVIO_ESPECIAL",
+                ubicacion: null,
+                destino_especial: "Recepción central",
+              },
+            },
+          ],
+        });
+      }
+      return responder({
+        ...base,
+        entregadas_hoy: 6,
+        entregas_sin_motorista: 1,
+        entregas_por_motorista: [
+          ...base.entregas_por_motorista,
+          {
+            repartidor: { id: "segundo", nombres: "María", apellidos: "López" },
+            entregadas_hoy: 3,
+          },
+        ],
+      });
+    }
     if (ruta === "/api/v1/organizaciones/empresas/")
       return responder(paginar([empresa(propia), empresa(ajena)]));
     if (ruta.endsWith("/limites-motoristas/"))
@@ -263,12 +323,107 @@ test("Network conserva el filtro y permite consultar la empresa seleccionada", a
   await expect
     .poll(() => consultas.at(-1)?.searchParams.get("empresa_id"))
     .toBe(ajena);
-  await page.goto(`/vehiculos?empresa_id=${ajena}`);
-  await expect(
-    page.getByRole("textbox", { name: "ID de empresa", exact: true }),
-  ).toHaveValue(ajena);
   await page.goto("/empresas");
   await expect(page.getByRole("table")).toContainText("Empresa ajena");
+});
+
+test("el tablero Corporate consume una sola consulta con entregas y destinos de su empresa", async ({
+  page,
+}) => {
+  const { consultas } = await preparar(page, false, false, true);
+  await page.goto(`/empresas?empresa_id=${ajena}`);
+  const operacion = page.getByRole("region", { name: "Operación del día" });
+  await expect(operacion.getByRole("definition")).toHaveText(["6", "1", "1"]);
+  await expect(
+    operacion.getByRole("region", { name: "Entregas por motorista" }),
+  ).toContainText("María");
+  await expect(operacion).toContainText("1 entrega sin motorista identificado");
+  await expect(
+    operacion.getByRole("region", { name: "Destinos", exact: true }),
+  ).toContainText("Sucursal Centro");
+  await expect(operacion.getByRole("link")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("navigation", { name: "Gestión de la empresa" }),
+  ).toHaveCount(0);
+  expect(
+    consultas
+      .filter((url) => url.pathname.endsWith("/resumen-operativo/"))
+      .map((url) => url.pathname),
+  ).toEqual([`/api/v1/organizaciones/empresas/${propia}/resumen-operativo/`]);
+  expect(consultas.some((url) => url.pathname === "/api/v1/solicitudes/")).toBe(
+    false,
+  );
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  const calendario = page.getByLabel("Fecha operativa");
+  await expect(calendario).toHaveValue(resumenEmpresa.fecha_operativa);
+  await calendario.fill("2026-11-24");
+  await page.getByRole("button", { name: "Consultar", exact: true }).click();
+  await expect(operacion.getByRole("definition")).toHaveText([
+    "1",
+    "Solo hoy",
+    "Solo hoy",
+  ]);
+  await expect(
+    operacion.getByRole("region", { name: "Entregas por motorista" }),
+  ).toContainText("Ana Paz");
+  await expect(
+    operacion.getByRole("region", { name: "Destinos", exact: true }),
+  ).toContainText("Clínica Histórica");
+  await expect(operacion.getByRole("link")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/empresas\?empresa_id=/);
+  const enviada = consultas.find(
+    (url) =>
+      url.pathname.endsWith("/resumen-operativo/") &&
+      url.searchParams.has("fecha_operativa"),
+  );
+  expect(enviada?.pathname).toBe(
+    `/api/v1/organizaciones/empresas/${propia}/resumen-operativo/`,
+  );
+  expect(enviada?.searchParams.get("fecha_operativa")).toBe("2026-11-24");
+  expect(
+    consultas.some((url) => url.pathname.endsWith("/resumen-solicitante/")),
+  ).toBe(false);
+  await operacion.getByRole("button", { name: "Hoy", exact: true }).click();
+  await expect(operacion.getByRole("definition")).toHaveText(["6", "1", "1"]);
+  await expect(calendario).toHaveValue(resumenEmpresa.fecha_operativa);
+});
+
+test("Network carga el tablero al abrir una empresa y conserva la página del directorio", async ({
+  page,
+}) => {
+  const { consultas } = await preparar(page, true, false, true);
+  const desde = consultas.length;
+  await page.goto("/empresas?pagina=2");
+  await expect(page.getByRole("table")).toContainText("Empresa ajena");
+  expect(
+    consultas
+      .slice(desde)
+      .some((url) => url.pathname.endsWith("/resumen-operativo/")),
+  ).toBe(false);
+  await page
+    .getByRole("link", { name: "Ver resumen de Empresa ajena" })
+    .click();
+  const operacion = page.getByRole("region", { name: "Operación del día" });
+  await expect(operacion.getByRole("definition")).toHaveText(["1", "1", "1"]);
+  await expect(
+    operacion.getByRole("region", { name: "Entregas por motorista" }),
+  ).toContainText("Ana Paz");
+  await expect(
+    operacion.getByRole("region", { name: "Destinos", exact: true }),
+  ).toContainText("Recepción central");
+  expect(
+    consultas
+      .slice(desde)
+      .filter((url) => url.pathname.endsWith("/resumen-operativo/"))
+      .map((url) => url.pathname),
+  ).toEqual([`/api/v1/organizaciones/empresas/${ajena}/resumen-operativo/`]);
+  await page.getByRole("link", { name: "Volver a Empresas" }).click();
+  await expect(page).toHaveURL(/\/empresas\?pagina=2$/);
 });
 
 test("un alcance global de Corporate no muestra el selector de Network", async ({

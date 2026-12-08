@@ -1,6 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { lecturas, lista, perfil, resumen, tokens } from "../fixtures";
+import {
+  lecturas,
+  lista,
+  motorista,
+  perfil,
+  proximaParada,
+  resumen,
+  tokens,
+} from "../fixtures";
 
 async function backend(
   page: Page,
@@ -94,6 +102,17 @@ async function backend(
             }
           : resumen,
       );
+    if (url.pathname === `/api/v1/repartidores/${resumen.repartidor.id}/`)
+      return responder({
+        ...motorista,
+        id: resumen.repartidor.id,
+        proxima_parada: {
+          ...proximaParada,
+          ubicacion_nombre: null,
+          destino_especial: "Recepción del proveedor",
+          criterio: { ...proximaParada.criterio, distancia_metros: null },
+        },
+      });
     if (url.pathname.endsWith("temperaturas/"))
       return responder({
         ...lecturas,
@@ -152,6 +171,13 @@ test("login, permisos, filtros, páginas remotas, detalle, null y cierre", async
   await expect(
     page.getByRole("heading", { name: "Carga actual", exact: true }),
   ).toBeVisible();
+  const parada = page.getByRole("region", { name: "Próxima parada" });
+  await expect(parada).toContainText("Recepción del proveedor");
+  await expect(parada).toContainText(proximaParada.criterio.mensaje);
+  await expect(parada.getByText(/m aprox./)).toHaveCount(0);
+  await expect(
+    parada.getByRole("link", { name: proximaParada.numero_solicitud }),
+  ).toHaveAttribute("href", `/solicitudes/${proximaParada.solicitud_id}`);
   await expect(
     page.getByRole("cell", { name: "Histórico sin temperatura", exact: false }),
   ).toBeVisible();

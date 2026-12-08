@@ -14,14 +14,22 @@ import { paginaSchema } from "./contratos";
 import { horaInicioAlmuerzo } from "./almuerzos";
 import {
   conteoNotificacionesSchema,
+  DEMORA_ASIGNACION,
   DESVIACION_RUTA,
   notificacionSchema,
   rutaAviso,
   sinAvisosDuplicados,
 } from "./notificaciones";
 import { useAuth } from "./auth";
+import "./avisos.css";
 
-export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
+export function AvisosMonitoreo({
+  actualizado,
+  volver,
+}: {
+  actualizado?: number;
+  volver?: string;
+}) {
   const { perfil } = useAuth();
   const [pagina, setPagina] = useState(1);
   const [marcando, setMarcando] = useState<string | null>(null);
@@ -91,9 +99,10 @@ export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
   }
   const lista = consulta.datos?.lista;
   const avisos = sinAvisosDuplicados(lista?.resultados ?? []);
+  const enSolicitudes = volver !== undefined;
   return (
     <Panel
-      titulo="Desvíos y avisos"
+      titulo={enSolicitudes ? "Avisos de operación" : "Desvíos y avisos"}
       className="monitor-avisos"
       extra={
         <button
@@ -108,7 +117,8 @@ export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
     >
       <p className="ayuda-form">
         <Bell size={16} aria-hidden="true" /> Avisos propios del día operativo
-        del servidor. Un aviso de desvío no confirma que siga activo.
+        del servidor.
+        {!enSolicitudes && " Un aviso de desvío no confirma que siga activo."}
       </p>
       {consulta.datos && (
         <p className="ayuda-form" role="status">
@@ -135,8 +145,14 @@ export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
             }}
           >
             <summary>
-              Ver avisos ({lista.conteo}) · Desvíos en esta página:{" "}
-              {avisos.filter((a) => a.tipo === DESVIACION_RUTA).length}
+              Ver avisos ({lista.conteo})
+              {!enSolicitudes && (
+                <>
+                  {" "}
+                  · Desvíos en esta página:{" "}
+                  {avisos.filter((a) => a.tipo === DESVIACION_RUTA).length}
+                </>
+              )}
             </summary>
             {!lista.resultados.length ? (
               <p className="ayuda-form">Sin avisos para esta página.</p>
@@ -144,23 +160,22 @@ export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
               <ul className="monitor-lista-avisos">
                 {avisos.map((aviso) => {
                   const ruta = rutaAviso(aviso);
+                  const operativo =
+                    aviso.tipo === DESVIACION_RUTA ||
+                    aviso.tipo === DEMORA_ASIGNACION;
                   return (
                     <li
                       key={aviso.id}
-                      className={
-                        aviso.tipo === DESVIACION_RUTA ? "aviso-desvio" : ""
-                      }
+                      className={operativo ? "aviso-operativo" : ""}
                     >
                       <div>
                         <strong>{aviso.titulo}</strong>{" "}
-                        <Etiqueta
-                          tono={
-                            aviso.tipo === DESVIACION_RUTA ? "ambar" : "gris"
-                          }
-                        >
+                        <Etiqueta tono={operativo ? "ambar" : "gris"}>
                           {aviso.tipo === DESVIACION_RUTA
                             ? "Desvío reportado"
-                            : "Aviso"}
+                            : aviso.tipo === DEMORA_ASIGNACION
+                              ? "Demora de asignación"
+                              : "Aviso"}
                         </Etiqueta>
                       </div>
                       <p>{aviso.mensaje}</p>
@@ -169,7 +184,12 @@ export function AvisosMonitoreo({ actualizado }: { actualizado?: number }) {
                       </time>
                       <div className="monitor-acciones-aviso">
                         {ruta && perfil?.permisos.includes("solicitud.ver") && (
-                          <Link to={ruta}>Ver solicitud</Link>
+                          <Link
+                            to={ruta}
+                            state={enSolicitudes ? { volver } : undefined}
+                          >
+                            Ver solicitud
+                          </Link>
                         )}
                         {aviso.leida ? (
                           <span>Leído</span>

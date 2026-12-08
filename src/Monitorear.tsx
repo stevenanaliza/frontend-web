@@ -1,5 +1,6 @@
-import { cantidad } from "./carga";
+import { cantidad, numeroOrdenes } from "./carga";
 import { CargaFrascos } from "./CargaFrascos";
+import { CuposMotorista } from "./CuposMotorista";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -36,6 +37,7 @@ import { useAuth } from "./auth";
 import { puedeElegirEmpresa, puedeMonitorear } from "./permisos";
 import "./monitoreo.css";
 import { EstadoAlmuerzo } from "./EstadoAlmuerzo";
+import { ProximaParada } from "./ProximaParada";
 import { textoCobertura } from "./cobertura";
 import { AvisosMonitoreo } from "./AvisosMonitoreo";
 import {
@@ -79,9 +81,15 @@ function DatosFicha({
   const solicitudes = detalle.datos?.solicitudes;
   return (
     <>
+      {m?.proxima_parada && <ProximaParada parada={m.proxima_parada} />}
       {m && (
         <>
-          <h3>Carga, contacto y vehículo</h3>
+          <h3>Carga actual</h3>
+          <CuposMotorista carga={m} />
+          <p className="ayuda-form">
+            Cada cupo incluye lo que lleva el motorista y lo que tiene asignado
+            por recoger.
+          </p>
           <p>Departamento de operación: {textoCobertura(m)}</p>
           <EstadoAlmuerzo
             motorista={{
@@ -104,12 +112,6 @@ function DatosFicha({
             <div>
               <dt>Tubos reservados</dt>
               <dd>{numero(m.tubos_reservados)}</dd>
-            </div>
-            <div>
-              <dt>Tubos comprometidos</dt>
-              <dd>
-                {numero(m.tubos_comprometidos)} / {numero(m.limite_tubos)}
-              </dd>
             </div>
             <div>
               <dt>Espacio para tubos</dt>
@@ -135,7 +137,7 @@ function DatosFicha({
               <dt>Vehículo</dt>
               <dd>
                 {m.vehiculo
-                  ? `${m.vehiculo.placa} · ${m.vehiculo.tipo} · ${m.vehiculo.estado}`
+                  ? `${m.vehiculo.placa || "Placa pendiente"} · ${m.vehiculo.tipo} · ${m.vehiculo.estado}`
                   : "Sin vehículo"}
               </dd>
             </div>
@@ -159,6 +161,7 @@ function DatosFicha({
                   <span className="monitor-estado-solicitud">
                     {estadosSolicitud[s.estado] ?? s.estado}
                   </span>
+                  <p>Órdenes: {numeroOrdenes(s.cantidad_ordenes)}</p>
                   <p>
                     {s.tipo_servicio.nombre} · {cantidad(s.cantidad_tubos)}{" "}
                     tubos · {cantidad(s.cantidad_frascos)} frascos
@@ -233,7 +236,7 @@ function FichaMotorista({
             ? ` · Última captura: ${hora(r.punto.registrada_en)} (hora de Honduras).`
             : " en esta jornada."}
         </p>
-        <dl className="monitor-datos">
+        <dl className="monitor-resumen-ficha">
           <div>
             <dt>Servicios activos</dt>
             <dd>{numero(r.solicitudes_activas)}</dd>
@@ -242,6 +245,9 @@ function FichaMotorista({
             <dt>Antigüedad de la captura</dt>
             <dd>{edad === null ? "Sin captura" : `${numero(edad)} s`}</dd>
           </div>
+        </dl>
+        <DatosFicha registro={r} actualizado={actualizado} />
+        <dl className="monitor-datos">
           <div>
             <dt>Precisión reportada</dt>
             <dd>
@@ -263,7 +269,6 @@ function FichaMotorista({
             <dd>{fechaHoraServidor(r.cierre_programado_en)}</dd>
           </div>
         </dl>
-        <DatosFicha registro={r} actualizado={actualizado} />
       </div>
     </Panel>
   );
@@ -310,7 +315,7 @@ function ContenidoMonitoreo() {
     setSeleccionado(id);
     requestAnimationFrame(() => {
       ficha.current?.focus({ preventScroll: true });
-      if (window.matchMedia("(max-width: 1000px)").matches)
+      if (window.matchMedia("(max-width: 1100px)").matches)
         ficha.current?.scrollIntoView({ block: "start" });
     });
   }
@@ -354,15 +359,6 @@ function ContenidoMonitoreo() {
             ` · Última consulta: ${hora(consulta.actualizado)}`}
         </span>
       </div>
-      {consulta.visible &&
-        !(
-          consulta.error instanceof ApiError && consulta.error.cierrePendiente
-        ) && <AvisosMonitoreo actualizado={consulta.actualizado} />}
-      <p className="ayuda-form monitor-explicacion">
-        Los puntos muestran la última captura de la jornada vigente, también sin
-        servicios o durante almuerzo. Una ubicación antigua no confirma dónde
-        está ahora el motorista.
-      </p>
       {consulta.error != null && (
         <>
           {consulta.error instanceof ApiError &&
@@ -380,193 +376,92 @@ function ContenidoMonitoreo() {
       ) : (
         consulta.datos && (
           <>
-            <form
-              className="monitor-busqueda"
-              onSubmit={(e) => e.preventDefault()}
-            >
-              <label htmlFor="buscar-motorista-monitor">
-                <Search size={18} aria-hidden="true" />
-                Buscar motorista
-              </label>
-              <input
-                id="buscar-motorista-monitor"
-                type="search"
-                value={buscar}
-                onChange={(e) => setBuscar(e.target.value)}
-                placeholder="Nombre del motorista"
-              />
-              <label
-                className="monitor-filtro-almuerzo"
-                htmlFor="almuerzo-monitor"
-              >
-                Almuerzo
-                <select
-                  id="almuerzo-monitor"
-                  value={almuerzo}
-                  onChange={(e) =>
-                    setAlmuerzo(e.target.value as FiltroAlmuerzo)
-                  }
-                >
-                  <option value="">Todos</option>
-                  <option value="true">En almuerzo</option>
-                  <option value="false">Fuera de almuerzo</option>
-                </select>
-              </label>
-              <label
-                className="monitor-filtro-almuerzo"
-                htmlFor="servicios-monitor"
-              >
-                Servicios
-                <select
-                  id="servicios-monitor"
-                  value={servicios}
-                  onChange={(e) => setServicios(e.target.value)}
-                >
-                  <option value="">Todos</option>
-                  <option value="true">Con servicios</option>
-                  <option value="false">Sin servicios</option>
-                </select>
-              </label>
-              <p>
-                {numero(visibles.length)} motoristas · {numero(ubicados.length)}{" "}
-                con ubicación · {numero(visibles.length - ubicados.length)} sin
-                punto disponible
-              </p>
-            </form>
             <div className="monitor-layout">
-              <div className="monitor-columna">
-                <Panel
-                  titulo="Ubicación de motoristas"
-                  extra={
-                    <button
-                      className="boton secundario"
-                      disabled={!ubicados.length}
-                      onClick={() => setEncuadre((e) => e + 1)}
-                    >
-                      <LocateFixed size={17} aria-hidden="true" />
-                      Centrar motoristas
-                    </button>
-                  }
-                >
-                  <div
-                    className="monitor-mapa"
-                    aria-label="Mapa de ubicaciones de motoristas"
+              <Panel
+                titulo="Ubicación de motoristas"
+                className="monitor-panel-mapa"
+                extra={
+                  <button
+                    className="boton secundario"
+                    disabled={!ubicados.length}
+                    onClick={() => setEncuadre((e) => e + 1)}
                   >
-                    {import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ? (
-                      <Suspense
-                        fallback={<Cargando texto="Preparando mapa…" />}
-                      >
-                        <MapaMotoristas
-                          registros={ubicados}
-                          seleccionado={seleccionado}
-                          seleccionar={seleccionar}
-                          encuadre={encuadre}
-                          ahora={ahora}
-                        />
-                      </Suspense>
-                    ) : (
-                      <div className="monitor-mapa-estado">
-                        <MapPin size={36} aria-hidden="true" />
-                        <h3>Mapa pendiente de configuración</h3>
-                        <p>
-                          Puedes consultar los motoristas y su carga en el
-                          listado.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                  <div className="monitor-leyenda">
-                    <span>
-                      <i className="monitor-indicador" />
-                      Ubicación reciente (máximo{" "}
-                      {consulta.datos.criterios.antiguedad_maxima_segundos} s /{" "}
-                      {consulta.datos.criterios.precision_maxima_metros} m)
-                    </span>
-                    <span>
-                      <i className="monitor-indicador antiguo" />
-                      Ubicación antigua o precisión por verificar
-                    </span>
-                    <p>
-                      Selecciona un punto para ver la información del motorista.
-                    </p>
-                  </div>
-                  <p className="monitor-terminos">
-                    Esta sección incluye Google Maps. Su uso está sujeto a los{" "}
-                    <a
-                      href="https://maps.google.com/help/terms_maps/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      términos de Google Maps
-                    </a>{" "}
-                    y la{" "}
-                    <a
-                      href="https://policies.google.com/privacy"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      política de privacidad de Google
-                    </a>
-                    .
-                  </p>
-                </Panel>
+                    <LocateFixed size={17} aria-hidden="true" />
+                    Centrar motoristas
+                  </button>
+                }
+              >
                 <div
-                  ref={lista}
-                  tabIndex={-1}
-                  className="monitor-lista-contenedor"
+                  className="monitor-mapa"
+                  aria-label="Mapa de ubicaciones de motoristas"
                 >
-                  <Panel titulo="Motoristas">
-                    {!visibles.length ? (
-                      <Vacio
-                        titulo={
-                          registros.length
-                            ? "Sin coincidencias"
-                            : "Sin motoristas visibles"
-                        }
-                        texto="Solo se muestran motoristas dentro de tu alcance autorizado."
+                  {import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ? (
+                    <Suspense fallback={<Cargando texto="Preparando mapa…" />}>
+                      <MapaMotoristas
+                        registros={ubicados}
+                        seleccionado={seleccionado}
+                        seleccionar={seleccionar}
+                        encuadre={encuadre}
+                        ahora={ahora}
                       />
-                    ) : (
-                      <ul className="monitor-lista">
-                        {visibles.map((r) => (
-                          <li key={r.repartidor_id}>
-                            <button
-                              aria-pressed={seleccionado === r.repartidor_id}
-                              onClick={() => seleccionar(r.repartidor_id)}
-                            >
-                              <Bike size={22} aria-hidden="true" />
-                              <span>
-                                <strong>{r.nombre}</strong>
-                                <small>
-                                  {estados[r.estado_operativo] ??
-                                    r.estado_operativo}{" "}
-                                  · {numero(r.solicitudes_activas)} servicios
-                                </small>
-                                <small>
-                                  {estadoGps(r, ahora)}
-                                  {r.punto
-                                    ? ` · ${hora(r.punto.registrada_en)}`
-                                    : ""}
-                                </small>
-                                <small>
-                                  {r.en_almuerzo
-                                    ? "En almuerzo"
-                                    : "Fuera de almuerzo"}
-                                </small>
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Panel>
+                    </Suspense>
+                  ) : (
+                    <div className="monitor-mapa-estado">
+                      <MapPin size={36} aria-hidden="true" />
+                      <h3>Mapa pendiente de configuración</h3>
+                      <p>
+                        Puedes consultar los motoristas y su carga en el
+                        listado.
+                      </p>
+                    </div>
+                  )}
                 </div>
-              </div>
+                <div className="monitor-leyenda">
+                  <span>
+                    <i className="monitor-indicador" />
+                    Ubicación reciente (máximo{" "}
+                    {consulta.datos.criterios.antiguedad_maxima_segundos} s /{" "}
+                    {consulta.datos.criterios.precision_maxima_metros} m)
+                  </span>
+                  <span>
+                    <i className="monitor-indicador antiguo" />
+                    Ubicación antigua o precisión por verificar
+                  </span>
+                  <p>
+                    Toca un punto para ver la ficha. Una ubicación antigua puede
+                    haber cambiado.
+                  </p>
+                </div>
+                <p className="monitor-terminos">
+                  Esta sección incluye Google Maps. Su uso está sujeto a los{" "}
+                  <a
+                    href="https://maps.google.com/help/terms_maps/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    términos de Google Maps
+                  </a>{" "}
+                  y la{" "}
+                  <a
+                    href="https://policies.google.com/privacy"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    política de privacidad de Google
+                  </a>
+                  .
+                </p>
+              </Panel>
               <div
                 ref={ficha}
                 tabIndex={-1}
                 aria-label="Detalle del motorista seleccionado"
                 role="region"
-                className="monitor-detalle"
+                className={
+                  actual
+                    ? "monitor-detalle"
+                    : "monitor-detalle monitor-detalle-sin-seleccion"
+                }
               >
                 {actual ? (
                   <FichaMotorista
@@ -592,10 +487,113 @@ function ContenidoMonitoreo() {
                   </Panel>
                 )}
               </div>
+              <form
+                className="monitor-busqueda"
+                onSubmit={(e) => e.preventDefault()}
+              >
+                <label htmlFor="buscar-motorista-monitor">
+                  <span>
+                    <Search size={16} aria-hidden="true" /> Buscar motorista
+                  </span>
+                  <input
+                    id="buscar-motorista-monitor"
+                    type="search"
+                    value={buscar}
+                    onChange={(e) => setBuscar(e.target.value)}
+                    placeholder="Nombre del motorista"
+                  />
+                </label>
+                <label htmlFor="almuerzo-monitor">
+                  Almuerzo
+                  <select
+                    id="almuerzo-monitor"
+                    value={almuerzo}
+                    onChange={(e) =>
+                      setAlmuerzo(e.target.value as FiltroAlmuerzo)
+                    }
+                  >
+                    <option value="">Todos</option>
+                    <option value="true">En almuerzo</option>
+                    <option value="false">Fuera de almuerzo</option>
+                  </select>
+                </label>
+                <label htmlFor="servicios-monitor">
+                  Servicios
+                  <select
+                    id="servicios-monitor"
+                    value={servicios}
+                    onChange={(e) => setServicios(e.target.value)}
+                  >
+                    <option value="">Todos</option>
+                    <option value="true">Con servicios</option>
+                    <option value="false">Sin servicios</option>
+                  </select>
+                </label>
+                <p>
+                  {numero(visibles.length)} motoristas ·{" "}
+                  {numero(ubicados.length)} con ubicación ·{" "}
+                  {numero(visibles.length - ubicados.length)} sin punto
+                  disponible
+                </p>
+              </form>
+              <div
+                ref={lista}
+                tabIndex={-1}
+                className="monitor-lista-contenedor"
+              >
+                <Panel titulo="Motoristas">
+                  {!visibles.length ? (
+                    <Vacio
+                      titulo={
+                        registros.length
+                          ? "Sin coincidencias"
+                          : "Sin motoristas visibles"
+                      }
+                      texto="Solo se muestran motoristas dentro de tu alcance autorizado."
+                    />
+                  ) : (
+                    <ul className="monitor-lista">
+                      {visibles.map((r) => (
+                        <li key={r.repartidor_id}>
+                          <button
+                            aria-pressed={seleccionado === r.repartidor_id}
+                            onClick={() => seleccionar(r.repartidor_id)}
+                          >
+                            <Bike size={22} aria-hidden="true" />
+                            <span>
+                              <strong>{r.nombre}</strong>
+                              <small>
+                                {estados[r.estado_operativo] ??
+                                  r.estado_operativo}{" "}
+                                · {numero(r.solicitudes_activas)} servicios
+                              </small>
+                              <small>
+                                {estadoGps(r, ahora)}
+                                {r.punto
+                                  ? ` · ${hora(r.punto.registrada_en)}`
+                                  : ""}
+                              </small>
+                              <small>
+                                {r.en_almuerzo
+                                  ? "En almuerzo"
+                                  : "Fuera de almuerzo"}
+                              </small>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Panel>
+              </div>
             </div>
           </>
         )
       )}
+      {consulta.visible &&
+        !(
+          consulta.error instanceof ApiError && consulta.error.cierrePendiente
+        ) && <AvisosMonitoreo actualizado={consulta.actualizado} />}
     </>
   );
 }

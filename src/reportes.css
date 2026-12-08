@@ -1,3 +1,210 @@
+.reporte-viajes {
+  margin-bottom: 24px;
+}
+
+.reporte-viajes-contenido {
+  padding: 16px clamp(14px, 2.3vw, 28px) 20px;
+}
+
+.reporte-viajes-definicion,
+.reporte-viajes-resumen {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.reporte-viajes-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.reporte-viajes-atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.reporte-viajes-filtros label {
+  display: grid;
+  flex: 0 1 180px;
+  min-width: 0;
+  gap: 5px;
+}
+
+.reporte-viajes-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+
+.reporte-viajes-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.reporte-viajes-resumen strong {
+  color: var(--ink);
+}
+
+.reporte-grafico {
+  --reporte-serie-violeta: #7344a6;
+  --reporte-serie-turquesa: #087487;
+  --reporte-serie-magenta: #a7336d;
+  min-width: 0;
+  margin: 16px 0 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .reporte-grafico {
+    --reporte-serie-violeta: #c7a2f2;
+    --reporte-serie-turquesa: #64cada;
+    --reporte-serie-magenta: #f696bd;
+  }
+}
+
+.reporte-grafico-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.reporte-grafico-cabecera h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.reporte-grafico-cabecera span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.reporte-grafico-total {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reporte-grafico-lienzo {
+  display: block;
+  width: 100%;
+  height: clamp(228px, 30vw, 326px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.reporte-grafico-fecha {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.reporte-grafico-fecha input {
+  padding: 0;
+  margin: 0;
+  accent-color: var(--brand-red);
+  background: transparent;
+}
+
+.reporte-grafico-filtro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 14px 0 8px;
+}
+
+.reporte-grafico-filtro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.reporte-grafico-leyenda {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 8px 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.reporte-grafico-leyenda li {
+  min-width: 0;
+}
+
+.reporte-grafico-opcion {
+  display: grid;
+  grid-template-columns: 18px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.reporte-grafico-opcion:hover {
+  border-color: var(--control-border);
+  background: var(--surface-hover);
+}
+
+.reporte-grafico-opcion:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--selection-bg);
+}
+
+.reporte-grafico-opcion input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand-red);
+}
+
+.reporte-grafico-muestra {
+  border-top: 3px solid;
+}
+
+.reporte-viajes-motorista {
+  overflow-wrap: anywhere;
+}
+
+.reporte-viajes-cantidad {
+  color: var(--muted);
+  text-align: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 540px) {
+  .reporte-viajes-filtros label {
+    flex: 1 1 146px;
+  }
+
+  .reporte-grafico-fecha {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .reporte-grafico-fecha input {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+
 .reportes-descarga {
   margin-bottom: 24px;
 }
@@ -79,11 +286,11 @@
 }
 
 .reportes-acciones .primario {
-  background: var(--secondary);
+  background: var(--brand-red);
 }
 
 .reportes-acciones .primario:hover {
-  background: #b92d33;
+  background: var(--brand-red-hover);
 }
 
 .reporte-descarga-estado {
